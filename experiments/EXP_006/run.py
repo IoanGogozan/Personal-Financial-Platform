@@ -126,3 +126,77 @@ def primary_grid(data, config):
                 key = window, strategy, scenario
                 grid[key] = simulate(data, averages, positions, strategy, bps, config)
     return grid
+
+
+def worst_rolling(equity, cutoff):
+    marks = equity.groupby(equity.index.to_period("M")).tail(1)
+    end = pd.Timestamp(cutoff)
+    if end != end + pd.offsets.MonthEnd(0):
+        marks = marks[marks.index.to_period("M") < end.to_period("M")]
+    return {f"worst_rolling_{months}m": ((marks / marks.shift(months)) ** (12 / months) - 1).min()
+            for months in (12, 36)}
+
+
+def measure(curve, orders, initial, annualizer, cutoff):
+    row = segment_metrics(curve.equity, orders, initial, annualizer)
+    drawdown = abs(row["maximum_drawdown"])
+    row["calmar"] = row["cagr"] / drawdown if drawdown else np.nan
+    row.update(drawdown_summary(curve.equity, initial))
+    row["longest_underwater_days"] = row["longest_underwater_days"] or 0
+    row.update(worst_rolling(curve.equity, cutoff))
+    row["average_cash_allocation"] = curve.cash_weight.mean()
+    row["average_invested_allocation"] = curve.invested_weight.mean()
+    row["average_equity_etf_exposure"] = curve.equity_weight.mean()
+    row["exposure_changes"] = row.pop("rebalance_events")
+    row["exposure_sleeve_changes"] = int((~orders.initial.astype(bool)).sum())
+    return row
+
+
+def with_benchmarks(rows, key_fields, config):
+    frame = pd.DataFrame(rows)
+    lookup = frame.set_index([*key_fields, "strategy"])
+    benchmark_rows = []
+    for row in rows:
+        mapped = config["strategies"][row["strategy"]]["benchmark"]
+        keys = tuple(row[key] for key in key_fields)
+        references = {"mapped": lookup.loc[(*keys, mapped)], "spy": lookup.loc[(*keys, SPY)]}
+        comparisons = {"mapped_benchmark": mapped}
+        for label, benchmark in references.items():
+            magnitude = abs(benchmark.maximum_drawdown)
+            comparisons[f"cagr_difference_vs_{label}"] = row["cagr"] - benchmark.cagr
+            comparisons[f"drawdown_reduction_vs_{label}"] = (
+                1 - abs(row["maximum_drawdown"]) / magnitude if magnitude else np.nan
+            )
+            comparisons[f"sharpe_difference_vs_{label}"] = row["sharpe"] - benchmark.sharpe
+            comparisons[f"terminal_equity_difference_vs_{label}"] = (
+                row["ending_capital_usd"] - benchmark.ending_capital_usd
+            )
+        benchmark_rows.append(comparisons)
+    return pd.concat([frame, pd.DataFrame(benchmark_rows)], axis=1)
+
+
+def assemble_metrics(grid, config):
+    primary, annual = [], []
+    initial, annualizer = config["initial_capital_usd"], config["annualization_sessions"]
+    for (window, strategy, scenario), portfolio in grid.items():
+        start, cutoff = config["windows"][window]
+        curve, orders = portfolio.curve, portfolio.orders
+        labels = {"window": window, "strategy": strategy, "scenario": scenario,
+                  "cost_bps_per_side": config["cost_bps"][scenario]}
+        full = measure(curve, orders, initial, annualizer, cutoff)
+        opening_equity, years = initial, []
+        for year, portion in curve.groupby(curve.index.year):
+            year_orders = orders[orders.date.between(portion.index[0], portion.index[-1])]
+            year_end = min(cutoff, f"{year}-12-31")
+            row = measure(portion, year_orders, opening_equity, annualizer, year_end)
+            partial = start > f"{year}-01-01" or cutoff < f"{year}-12-31" or (
+                portion.index[0] == curve.index[0] and portion.index[0].month > 1
+            )
+            years.append({**labels, "year": year, "partial_year": partial, **row})
+            opening_equity = portion.equity.iloc[-1]
+        worst = min(years, key=lambda year: year["total_net_return"])
+        primary.append({**labels, **full, "worst_calendar_year": worst["year"],
+                        "worst_calendar_year_return": worst["total_net_return"]})
+        annual.extend(years)
+    return (with_benchmarks(primary, ["window", "scenario"], config),
+            with_benchmarks(annual, ["window", "scenario", "year"], config))
