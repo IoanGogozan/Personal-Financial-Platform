@@ -10,7 +10,7 @@
       "yfinance_installed_version": "1.9.0",
       "intended_method": "Ticker.history",
       "parameters": "provider_request in config.json",
-      "terms": "https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html?.intl=us&.lang=en-US",
+      "terms": "https://legal.yahoo.com/ie/en/yahoo/terms/otos/index.html",
       "download_help": "https://help.yahoo.com/kb/account/account-security-sln2311.html",
       "yfinance_documentation": "https://ranaroussi.github.io/yfinance/reference/yfinance.price_history.html",
       "authorization": "No express authorization for automated access was established. The official CSV download requires a paid plan.",
