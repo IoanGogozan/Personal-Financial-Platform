@@ -1,0 +1,37 @@
+{
+  "experiment": "EXP_003",
+  "baseline_commit": "0f31a7ff0547368e1b2bbbce048f821652d63207",
+  "baseline_tests": {"passed": 19, "failed": 0},
+  "baseline_prices_sha256": "e1ece472228fa96f71d7b0001392b3372f88ae693807fc8370c0c56b095106fa",
+  "baseline_manifest_sha256": "61437e636b99f0e472c727f285fd3a0249c18987c59978c1f4f2a7a1066f6f59",
+  "venue": "XOSL",
+  "currency": "NOK",
+  "initial_capital_nok": 50000,
+  "instruments": {
+    "DNB": {"provider_symbol": "DNB.OL", "isin": "NO0010161896", "share_class": "ordinary"},
+    "EQNR": {"provider_symbol": "EQNR.OL", "isin": "NO0010096985", "share_class": "ordinary"},
+    "NHY": {"provider_symbol": "NHY.OL", "isin": "NO0005052605", "share_class": "ordinary"},
+    "TEL": {"provider_symbol": "TEL.OL", "isin": "NO0010063308", "share_class": "ordinary"},
+    "YAR": {"provider_symbol": "YAR.OL", "isin": "NO0010208051", "share_class": "ordinary"}
+  },
+  "periods": {
+    "Development": ["2018-01-01", "2022-12-31"],
+    "Validation": ["2023-01-01", "2024-12-31"],
+    "Retrospective test": ["2025-01-01", "2026-12-26"]
+  },
+  "warmup_sessions": 127,
+  "provider_request": {
+    "start": "2017-01-01",
+    "end": "2026-12-24",
+    "interval": "1d",
+    "auto_adjust": false,
+    "actions": true,
+    "repair": false,
+    "keepna": true,
+    "prepost": false,
+    "timeout": 15
+  },
+  "maximum_minutes": 120,
+  "maximum_expenditure_nok": 0,
+  "price_comparison_tolerance_nok": 0.01
+}
