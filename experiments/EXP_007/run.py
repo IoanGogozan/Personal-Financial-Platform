@@ -254,3 +254,18 @@ def signal_diagnostics(data, grid, config):
             decisions.extend(rows)
             summaries.append(summary)
     return pd.DataFrame(decisions), pd.DataFrame(summaries)
+
+
+def contributions(data, grid, config):
+    output = []
+    for name in config["strategies"]:
+        portfolio = grid[(CONTINUOUS, name, config["primary_scenario"])]
+        weights = portfolio_weights(portfolio.curve)
+        weights.columns = data["close"].columns
+        weights["CASH"] = portfolio.curve.cash / portfolio.curve.equity
+        rows = asset_attribution(data, portfolio, name, config["initial_capital_usd"],
+                                 config["attribution_tolerance_usd"])
+        for row in rows:
+            row["invested_time_pct"] = 100 * (weights[row["instrument"]] > 1e-12).mean()
+        output.extend(rows)
+    return pd.DataFrame(output)
