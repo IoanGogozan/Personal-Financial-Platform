@@ -200,3 +200,106 @@ def assemble_metrics(grid, config):
         annual.extend(years)
     return (with_benchmarks(primary, ["window", "scenario"], config),
             with_benchmarks(annual, ["window", "scenario", "year"], config))
+
+
+def defensive_events(orders, strategy):
+    changed = orders[~orders.initial.astype(bool)].copy()
+    changed["reduced"] = changed.new_target < changed.old_target
+    rows = []
+    for (date, reduced), trades in changed.groupby(["date", "reduced"], sort=True):
+        rows.append({"strategy": strategy, "window": CONTINUOUS, "scenario": "B",
+                     "signal_date": trades.signal_date.iloc[0], "execution_date": date,
+                     "direction": "reduce" if reduced else "restore",
+                     "affected_instruments": ",".join(trades.symbol),
+                     "target_before": trades.old_target.iloc[0], "target_after": trades.new_target.iloc[0],
+                     "traded_notional_usd": trades.notional.sum(), "transaction_costs_usd": trades.cost.sum()})
+    return rows
+
+
+def defensive_cycles(active, passive, strategy, benchmark, config):
+    nonentry = active.orders[~active.orders.initial.astype(bool)]
+    market_rule = config["strategies"][strategy]["rule"].startswith("market_")
+    series = [("SPY,QQQ,IWM", nonentry[nonentry.symbol == "SPY"])] if market_rule else list(nonentry.groupby("symbol"))
+    rows = []
+    dates = active.curve.index
+    for instruments, transitions in series:
+        opening = None
+        for row in transitions.itertuples(index=False):
+            if row.new_target < row.old_target:
+                opening = row.date
+            elif opening is not None:
+                closes = row.date
+                duration = dates.get_loc(closes) - dates.get_loc(opening)
+                active_return = active.curve.at[closes, "open_after"] / active.curve.at[opening, "open_before"] - 1
+                benchmark_return = passive.curve.at[closes, "open_before"] / passive.curve.at[opening, "open_before"] - 1
+                rows.append({"strategy": strategy, "benchmark": benchmark, "instruments": instruments,
+                             "exit_execution": opening, "reentry_execution": closes, "observed_to": closes,
+                             "censored": False, "trading_sessions": duration,
+                             "short_cycle": duration < config["short_cycle_sessions_exclusive"],
+                             "active_return": active_return, "benchmark_return": benchmark_return,
+                             "active_excess_return": active_return - benchmark_return,
+                             "missed_rebound": benchmark_return > 0 and active_return < benchmark_return})
+                opening = None
+        if opening is not None:
+            end = dates[-1]
+            active_return = active.curve.at[end, "equity"] / active.curve.at[opening, "open_before"] - 1
+            benchmark_return = passive.curve.at[end, "equity"] / passive.curve.at[opening, "open_before"] - 1
+            rows.append({"strategy": strategy, "benchmark": benchmark, "instruments": instruments,
+                         "exit_execution": opening, "reentry_execution": None, "observed_to": end,
+                         "censored": True, "trading_sessions": len(dates) - 1 - dates.get_loc(opening),
+                         "short_cycle": None, "active_return": active_return, "benchmark_return": benchmark_return,
+                         "active_excess_return": active_return - benchmark_return, "missed_rebound": None})
+    return rows
+
+
+def episode_rows(active, passive, strategy, benchmark, events, initial):
+    passive_equity = passive.curve.equity
+    biggest = sorted(drawdown_episodes(passive_equity, initial), key=lambda episode: episode["drawdown"])[:3]
+    rows = []
+    for rank, episode in enumerate(biggest, 1):
+        peak, trough, end = (episode[key] for key in ("peak", "trough", "observed_to"))
+        path = active.curve.equity.loc[peak:end]
+        reductions = sorted({event["execution_date"] for event in events
+                             if event["direction"] == "reduce" and peak < event["execution_date"] <= end})
+        benchmark_return = passive_equity.at[end] / passive_equity.at[peak] - 1
+        active_return = path.iloc[-1] / path.iloc[0] - 1
+        benchmark_rebound = passive_equity.at[end] / passive_equity.at[trough] - 1
+        active_rebound = path.iloc[-1] / path.at[trough] - 1
+        recovery_marks = path.loc[trough:]
+        recovered = recovery_marks[recovery_marks >= path.iloc[0]]
+        rows.append({
+            "strategy": strategy, "benchmark": benchmark, "benchmark_episode_rank": rank,
+            "peak": peak, "trough": trough, "benchmark_recovery": episode["recovery"],
+            "observed_to": end, "recovery_censored": episode["censored"],
+            "active_recovery_to_episode_start_equity": recovered.index[0] if len(recovered) else None,
+            "active_recovery_censored_at_episode_end": recovered.empty,
+            "benchmark_peak_to_trough_return": episode["drawdown"],
+            "active_return_peak_to_trough": path.at[trough] / path.iloc[0] - 1,
+            "active_maximum_drawdown_within_episode": (path / path.cummax() - 1).min(),
+            "reduction_execution_dates": ",".join(str(date.date()) for date in reductions),
+            "calendar_days_peak_to_first_reduction": (reductions[0] - peak).days if reductions else None,
+            "active_cash_allocation_at_benchmark_trough": active.curve.at[trough, "cash_weight"],
+            "benchmark_return_peak_to_episode_end": benchmark_return,
+            "active_return_peak_to_episode_end": active_return,
+            "active_excess_return_peak_to_episode_end": active_return - benchmark_return,
+            "benchmark_rebound_trough_to_episode_end": benchmark_rebound,
+            "active_rebound_trough_to_episode_end": active_rebound,
+            "active_rebound_shortfall": benchmark_rebound - active_rebound,
+        })
+    return rows
+
+
+def protection_diagnostics(grid, config):
+    events, episodes, cycles = [], [], []
+    scenario = config["primary_scenario"]
+    for strategy, spec in config["strategies"].items():
+        if spec["rule"].endswith("_passive"):
+            continue
+        benchmark = spec["benchmark"]
+        active = grid[(CONTINUOUS, strategy, scenario)]
+        passive = grid[(CONTINUOUS, benchmark, scenario)]
+        changes = defensive_events(active.orders, strategy)
+        events.extend(changes)
+        episodes.extend(episode_rows(active, passive, strategy, benchmark, changes, config["initial_capital_usd"]))
+        cycles.extend(defensive_cycles(active, passive, strategy, benchmark, config))
+    return pd.DataFrame(events), pd.DataFrame(episodes), pd.DataFrame(cycles)
