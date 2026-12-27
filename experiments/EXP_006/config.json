@@ -1,0 +1,46 @@
+{
+  "experiment": "EXP_006",
+  "baseline_commit": "2f59c7d98d61c08d8bb7b06d5468a19bcd696b0d",
+  "prices_sha256": "e1ece472228fa96f71d7b0001392b3372f88ae693807fc8370c0c56b095106fa",
+  "manifest_sha256": "61437e636b99f0e472c727f285fd3a0249c18987c59978c1f4f2a7a1066f6f59",
+  "market": "ETF",
+  "universe": ["SPY", "QQQ", "IWM", "TLT", "GLD"],
+  "equity_symbols": ["SPY", "QQQ", "IWM"],
+  "initial_capital_usd": 10000,
+  "cash_interest_rate": 0,
+  "fractional_positions": true,
+  "long_only": true,
+  "terminal_liquidation": false,
+  "annualization_sessions": 252,
+  "sma_sessions": 200,
+  "initial_signal": "The last observed close before entry, with equality invested",
+  "subsequent_signals": "Last actual session close of each calendar month, retaining state at equality",
+  "windows": {
+    "Continuous": ["2018-01-01", "2026-12-26"],
+    "Development": ["2018-01-01", "2022-12-31"],
+    "Validation": ["2023-01-01", "2024-12-31"],
+    "Retrospective test": ["2025-01-01", "2026-12-26"]
+  },
+  "cost_bps": {"A": 0, "B": 15, "C": 30, "D": 50},
+  "primary_scenario": "B",
+  "stress_scenario": "D",
+  "strategies": {
+    "P0_SPY_BH": {"rule": "spy_passive", "benchmark": "P0_SPY_BH"},
+    "P1_EQUAL_BH": {"rule": "equal_passive", "benchmark": "P1_EQUAL_BH"},
+    "P2_SPY_TREND": {"rule": "spy_trend", "benchmark": "P0_SPY_BH"},
+    "P3_INDIVIDUAL_TREND": {"rule": "individual", "benchmark": "P1_EQUAL_BH"},
+    "P4_MARKET_FILTER": {"rule": "market_full", "benchmark": "P1_EQUAL_BH"},
+    "P5_PARTIAL_RISK": {"rule": "market_partial", "benchmark": "P1_EQUAL_BH"}
+  },
+  "short_cycle_sessions_exclusive": 63,
+  "gates": {
+    "minimum_cagr": 0.10,
+    "maximum_drawdown_magnitude": 0.20,
+    "minimum_sharpe": 0.85,
+    "maximum_underwater_days": 600,
+    "minimum_relative_drawdown_reduction": 0.20,
+    "maximum_cagr_shortfall": 0.015,
+    "minimum_stress_cagr": 0.08,
+    "mandatory": [2, 5, 6]
+  }
+}
