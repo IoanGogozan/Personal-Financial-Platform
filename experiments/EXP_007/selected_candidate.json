@@ -1,0 +1,32 @@
+{
+  "selected_strategy": "M5_MULTI_PERIOD_MOMENTUM",
+  "window": "Validation",
+  "scenario": "B",
+  "order": [
+    "highest Sharpe",
+    "lowest annualized turnover",
+    "ascending strategy ID"
+  ],
+  "candidates": [
+    {
+      "strategy": "M2_MOMENTUM_TOP1",
+      "sharpe": 1.1533191830775718,
+      "annualized_turnover": 8.393773460952104
+    },
+    {
+      "strategy": "M3_MOMENTUM_TOP2",
+      "sharpe": 1.256935759696164,
+      "annualized_turnover": 6.295732917362614
+    },
+    {
+      "strategy": "M4_MOMENTUM_TOP3",
+      "sharpe": 1.2998635264281044,
+      "annualized_turnover": 5.163565653354459
+    },
+    {
+      "strategy": "M5_MULTI_PERIOD_MOMENTUM",
+      "sharpe": 1.3006955199519672,
+      "annualized_turnover": 5.673869293108384
+    }
+  ]
+}
