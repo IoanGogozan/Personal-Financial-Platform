@@ -260,7 +260,7 @@ def contributions(data, grid, config):
     output = []
     for name in config["strategies"]:
         portfolio = grid[(CONTINUOUS, name, config["primary_scenario"])]
-        weights = portfolio_weights(portfolio.curve)
+        weights = portfolio_weights(portfolio.curve).copy()
         weights.columns = data["close"].columns
         weights["CASH"] = portfolio.curve.cash / portfolio.curve.equity
         rows = asset_attribution(data, portfolio, name, config["initial_capital_usd"],
