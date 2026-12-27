@@ -33,3 +33,10 @@ def replay(data, window, variant, config, omitted=""):
 def primary_grid(data, config):
     return {(window, variant, ""): replay(data, window, variant, config)
             for window in config["windows"] for variant in config["variants"]}
+
+
+def leave_one_out_grid(data, config):
+    settings = config["leave_one_out"]
+    window = settings["window"]
+    return {(window, variant, omitted): replay(data, window, variant, config, omitted)
+            for omitted in config["universe"] for variant in settings["variants"]}
