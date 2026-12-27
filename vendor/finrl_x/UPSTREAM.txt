@@ -1,0 +1,6 @@
+FinRL-X / AI4Finance-Foundation/FinRL-Trading
+https://github.com/AI4Finance-Foundation/FinRL-Trading
+Commit: 4409abe925c904e570be78ebfb5e77ac3491dff8
+Copied unchanged: src/strategies/base_strategy.py
+License: Apache License 2.0 (included).
+QuantLab implements new subclasses and an independent simulator; it does not bundle or run the full upstream broker/execution engine.

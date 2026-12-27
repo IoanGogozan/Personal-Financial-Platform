@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+/data/prices.csv
+/data/updated/
+/results/
+/PRIMUL_TEST.html

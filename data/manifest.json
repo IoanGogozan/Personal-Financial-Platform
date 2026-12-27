@@ -1,0 +1,72 @@
+{
+  "provider": "Yahoo Finance chart data (public endpoint; availability not guaranteed)",
+  "retrieved_utc": "2026-12-27T14:10:51.929310+00:00",
+  "cutoff": "2026-12-26",
+  "price_convention": "adjusted close; adjusted open = raw open * adjusted close/raw close",
+  "csv_sha256": "e1ece472228fa96f71d7b0001392b3372f88ae693807fc8370c0c56b095106fa",
+  "assets": [
+    {
+      "symbol": "SPY",
+      "source_url": "https://query2.finance.yahoo.com/v8/finance/chart/SPY?range=10y&interval=1d&events=history",
+      "rows": 2513,
+      "from": "2016-12-27",
+      "through": "2026-12-24",
+      "raw_sha256": "53b0dd61877b2aa4b09dbf07b25f46897fce4d6ad5781c8cdfad8886cfb4efe4",
+      "currency": "USD"
+    },
+    {
+      "symbol": "QQQ",
+      "source_url": "https://query2.finance.yahoo.com/v8/finance/chart/QQQ?range=10y&interval=1d&events=history",
+      "rows": 2513,
+      "from": "2016-12-27",
+      "through": "2026-12-24",
+      "raw_sha256": "e1a23760225a74906980e8157646df3916a8c6b322fd120d1ff954b9b100d4f0",
+      "currency": "USD"
+    },
+    {
+      "symbol": "IWM",
+      "source_url": "https://query2.finance.yahoo.com/v8/finance/chart/IWM?range=10y&interval=1d&events=history",
+      "rows": 2513,
+      "from": "2016-12-27",
+      "through": "2026-12-24",
+      "raw_sha256": "0ff73fc6d34e67f816f75c34f7b319ff2770a9424ebc431218f3eb5a4629f440",
+      "currency": "USD"
+    },
+    {
+      "symbol": "TLT",
+      "source_url": "https://query2.finance.yahoo.com/v8/finance/chart/TLT?range=10y&interval=1d&events=history",
+      "rows": 2513,
+      "from": "2016-12-27",
+      "through": "2026-12-24",
+      "raw_sha256": "64b6851aa49ab889d2a845c9ab051c42e90494f2638c93f9ed4ca3ee87ccddd6",
+      "currency": "USD"
+    },
+    {
+      "symbol": "GLD",
+      "source_url": "https://query2.finance.yahoo.com/v8/finance/chart/GLD?range=10y&interval=1d&events=history",
+      "rows": 2513,
+      "from": "2016-12-27",
+      "through": "2026-12-24",
+      "raw_sha256": "1316f6760bea4bc7d474b78a2e56d6abc9d64dc66529333299fca253e0b9ed8b",
+      "currency": "USD"
+    },
+    {
+      "symbol": "BTC-USD",
+      "source_url": "https://query2.finance.yahoo.com/v8/finance/chart/BTC-USD?range=10y&interval=1d&events=history",
+      "rows": 3652,
+      "from": "2016-12-27",
+      "through": "2026-12-26",
+      "raw_sha256": "98b32bb8677a16e388e8662accdf95381ffc4b294d9a0ecf7002766bc5ed4c5b",
+      "currency": "USD"
+    },
+    {
+      "symbol": "ETH-USD",
+      "source_url": "https://query2.finance.yahoo.com/v8/finance/chart/ETH-USD?range=10y&interval=1d&events=history",
+      "rows": 3335,
+      "from": "2017-11-09",
+      "through": "2026-12-26",
+      "raw_sha256": "22141d6d88615fe5abce8dafdabbddd1fd7041682040ba112389924bc23d4aa4",
+      "currency": "USD"
+    }
+  ]
+}
