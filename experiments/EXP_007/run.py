@@ -93,3 +93,20 @@ def simulate(data, positions, rule, bps, initial, scores=None):
     columns = ["date", "equity", "cash", "open_before", *(f"weight_{symbol}" for symbol in symbols)]
     return Portfolio(pd.DataFrame(rows, columns=columns).set_index("date"),
                      pd.DataFrame(orders, columns=ORDER_FIELDS), decisions)
+
+
+def score_panels(closes, config):
+    return {name: momentum(closes, rule["lookbacks"])
+            for name, rule in config["strategies"].items() if "lookbacks" in rule}
+
+
+def window_grid(data, window, scores, config):
+    dates = data["close"].index
+    # The longest lookback enforces the common eligibility even for the passive benchmarks.
+    combined = pd.concat(scores.values(), axis=1)
+    combined.iloc[:config["minimum_closes"] - 1] = np.nan
+    positions = execution_positions(dates, combined, *config["windows"][window])
+    return {(window, name, scenario): simulate(data, positions, rule, bps,
+                                               config["initial_capital_usd"], scores.get(name))
+            for name, rule in config["strategies"].items()
+            for scenario, bps in config["cost_bps"].items()}
