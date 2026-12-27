@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import dataclass
+from decimal import Decimal
 import json
 from pathlib import Path
 
@@ -303,3 +304,85 @@ def protection_diagnostics(grid, config):
         episodes.extend(episode_rows(active, passive, strategy, benchmark, changes, config["initial_capital_usd"]))
         cycles.extend(defensive_cycles(active, passive, strategy, benchmark, config))
     return pd.DataFrame(events), pd.DataFrame(episodes), pd.DataFrame(cycles)
+
+
+def economic_gates(results, config):
+    rules = config["gates"]
+    continuous = results[results.window == CONTINUOUS].set_index(["strategy", "scenario"])
+    primary, stress = config["primary_scenario"], config["stress_scenario"]
+    rows = []
+    for strategy, spec in config["strategies"].items():
+        if spec["rule"].endswith("_passive"):
+            continue
+        benchmark_name = spec["benchmark"]
+        row = continuous.loc[(strategy, primary)]
+        benchmark = continuous.loc[(benchmark_name, primary)]
+        stress_cagr = continuous.loc[(strategy, stress), "cagr"]
+        shortfall = Decimal(str(benchmark.cagr)) - Decimal(str(row.cagr))
+        underwater = row.longest_underwater_days
+        open_episode = row.open_drawdown_censored
+        censored = pd.notna(open_episode) and bool(open_episode)
+        tests = [
+            ("Net CAGR", row.cagr, ">=", rules["minimum_cagr"]),
+            ("Maximum drawdown magnitude", abs(row.maximum_drawdown), "<=", rules["maximum_drawdown_magnitude"]),
+            ("Annualized Sharpe", row.sharpe, ">=", rules["minimum_sharpe"]),
+            ("Longest underwater duration (days)", underwater, "<=", rules["maximum_underwater_days"]),
+            ("Relative drawdown reduction", row.drawdown_reduction_vs_mapped, ">=", rules["minimum_relative_drawdown_reduction"]),
+            ("CAGR shortfall versus mapped benchmark", shortfall, "<=", rules["maximum_cagr_shortfall"]),
+            ("Scenario D net CAGR", stress_cagr, ">=", rules["minimum_stress_cagr"]),
+        ]
+        evaluated = []
+        for i, (label, observed, comparison, threshold) in enumerate(tests, 1):
+            if not np.isfinite(float(observed)):
+                status = "UNAVAILABLE"
+            else:
+                limit = Decimal(str(threshold))
+                value = Decimal(str(observed))
+                meets_limit = value >= limit if comparison == ">=" else value <= limit
+                status = "PASS" if meets_limit else "FAIL"
+                if i == 4 and meets_limit and censored:
+                    status = "CENSORED"
+            evaluated.append({"strategy": strategy, "benchmark": benchmark_name, "gate": i,
+                              "diagnostic": label, "observed": float(observed), "operator": comparison,
+                              "threshold": threshold, "status": status, "mandatory": i in rules["mandatory"],
+                              "underwater_episode_censored": censored if i == 4 else None})
+        passed = sum(item["status"] == "PASS" for item in evaluated)
+        mandatory = all(item["status"] == "PASS" for item in evaluated if item["mandatory"])
+        if any(item["status"] == "UNAVAILABLE" for item in evaluated):
+            verdict = "INCONCLUSIVE"
+        elif passed >= 6 and mandatory:
+            verdict = "PROMISING WITHIN SAMPLE"
+        elif passed >= 4:
+            verdict = "MIXED"
+        else:
+            verdict = "NOT PROMISING"
+        rows.extend({**item, "gates_passed": passed, "economic_verdict": verdict} for item in evaluated)
+    return pd.DataFrame(rows)
+
+
+def run_experiment(data, config=CONFIG):
+    grid = primary_grid(data, config)
+    results, annual = assemble_metrics(grid, config)
+    events, episodes, cycles = protection_diagnostics(grid, config)
+    return ({
+        "results.csv": results, "annual_results.csv": annual,
+        "defensive_events.csv": events, "drawdown_episodes.csv": episodes,
+        "defensive_cycles.csv": cycles, "economic_gates.csv": economic_gates(results, config),
+    }, grid)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output_directory", type=Path)
+    arguments = parser.parse_args()
+    tables, grid = run_experiment(verified_data(CONFIG))
+    write_results(tables, arguments.output_directory)
+    from experiments.EXP_006.charts import render_charts
+    render_charts(tables, grid, arguments.output_directory, CONFIG)
+    gates = tables["economic_gates.csv"]
+    print(f"Primary simulations: {len(tables['results.csv'])}")
+    print(gates[["strategy", "gates_passed", "economic_verdict"]].drop_duplicates().to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()
