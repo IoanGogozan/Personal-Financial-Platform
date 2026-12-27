@@ -1,0 +1,39 @@
+{
+  "status": "BLOCKED",
+  "manual_approval": "not_requested",
+  "investigation_date": "2026-12-27",
+  "incremental_expenditure_nok": 0,
+  "candidate_bundle": null,
+  "source_assessments": {
+    "yahoo_finance": {
+      "status": "NO_AUTHORIZED_AUTOMATED_DOWNLOAD",
+      "yfinance_installed_version": "1.9.0",
+      "intended_method": "Ticker.history",
+      "parameters": "provider_request in config.json",
+      "terms": "https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html?.intl=us&.lang=en-US",
+      "download_help": "https://help.yahoo.com/kb/account/account-security-sln2311.html",
+      "yfinance_documentation": "https://ranaroussi.github.io/yfinance/reference/yfinance.price_history.html",
+      "authorization": "No express authorization for automated access was established. The official CSV download requires a paid plan.",
+      "requests_sent_by_yfinance": 0,
+      "upstream_price_responses": [],
+      "library_transformed_exports": []
+    },
+    "stooq": {
+      "status": "OSLO_CANDIDATE_AND_PERMISSION_NOT_VERIFIED",
+      "catalog": "https://stooq.com/db/h/",
+      "browser_probe": "https://stooq.com/q/?s=eqnr.no",
+      "observation": "Public catalog fetch returned a JavaScript check. Standard browser inspection produced a consent interface but no verified Oslo dataset. No access controls were bypassed.",
+      "upstream_price_responses": [],
+      "library_transformed_exports": []
+    }
+  },
+  "reference": {
+    "experiment": "EXP_002",
+    "reference_manifest": "../EXP_002/data_manifest.json",
+    "local_directory": "../EXP_002/local_data/euronext",
+    "original_retrieval_date": "2026-12-27",
+    "retrieval_time_precision": "original retrieval recorded to calendar day",
+    "type": "preserved upstream Euronext CSV exports",
+    "production_candidate": false
+  }
+}
