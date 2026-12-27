@@ -269,3 +269,102 @@ def contributions(data, grid, config):
             row["invested_time_pct"] = 100 * (weights[row["instrument"]] > 1e-12).mean()
         output.extend(rows)
     return pd.DataFrame(output)
+
+
+def select_candidate(grid, config):
+    selection = config["selection"]
+    window, scenario = selection["window"], selection["scenario"]
+    candidates = []
+    for strategy, rule in config["strategies"].items():
+        if "top" not in rule:
+            continue
+        portfolio = grid[(window, strategy, scenario)]
+        metrics = segment_metrics(portfolio.curve.equity, portfolio.orders,
+                                  config["initial_capital_usd"], config["annualization_sessions"])
+        candidates.append({"strategy": strategy, "sharpe": float(metrics["sharpe"]),
+                           "annualized_turnover": float(metrics["annualized_turnover"])})
+    selected = min(candidates, key=lambda row: (-row["sharpe"], row["annualized_turnover"], row["strategy"]))
+    return {"selected_strategy": selected["strategy"], **selection, "candidates": candidates}
+
+
+def economic_gates(results, selected, config):
+    indexed = results.set_index(["window", "strategy", "scenario"])
+    primary, limits = config["primary_scenario"], config["gates"]
+    rows = []
+    for window in ("Retrospective test", CONTINUOUS):
+        candidate = indexed.loc[(window, selected, primary)]
+        m0, m1 = (indexed.loc[(window, name, primary)] for name in (SPY, EQUAL))
+        stress = indexed.loc[(window, selected, limits["stress_scenario"])]
+        rules = [
+            ("Net CAGR", candidate.cagr, ">=", limits["minimum_cagr"]),
+            ("Sharpe ratio", candidate.sharpe, ">=", limits["minimum_sharpe"]),
+            ("Maximum drawdown magnitude", abs(candidate.maximum_drawdown), "<=", limits["maximum_drawdown_magnitude"]),
+            ("CAGR difference versus M1", candidate.cagr - m1.cagr, ">", 0.0),
+            ("CAGR difference versus M0", candidate.cagr - m0.cagr, ">", 0.0),
+            ("Scenario D net CAGR", stress.cagr, ">=", limits["minimum_stress_cagr"]),
+            ("Sharpe difference versus M1", candidate.sharpe - m1.sharpe, ">", 0.0),
+        ]
+        outcomes = []
+        for i, (label, value, operator, boundary) in enumerate(rules, 1):
+            valid = np.isfinite(value)
+            passed = {">=": value >= boundary, "<=": value <= boundary, ">": value > boundary}[operator]
+            outcomes.append({"window": window, "strategy": selected, "gate": i, "diagnostic": label,
+                             "observed": value, "operator": operator, "threshold": boundary,
+                             "mandatory": i in limits["mandatory"],
+                             "status": ("PASS" if passed else "FAIL") if valid else "UNAVAILABLE"})
+        passed = sum(row["status"] == "PASS" for row in outcomes)
+        mandatory_pass = all(row["status"] == "PASS" for row in outcomes if row["mandatory"])
+        if any(row["status"] == "UNAVAILABLE" for row in outcomes):
+            verdict = "INCONCLUSIVE"
+        elif passed >= 6 and mandatory_pass:
+            verdict = "PROMISING"
+        elif passed >= 4:
+            verdict = "MIXED"
+        else:
+            verdict = "NOT PROMISING"
+        rows.extend({**row, "gates_passed": passed, "verdict": verdict} for row in outcomes)
+    return pd.DataFrame(rows)
+
+
+def run_experiment(data, persist_selection, config=CONFIG):
+    scores = score_panels(data["close"], config)
+    validation = config["selection"]["window"]
+    grid = window_grid(data, validation, scores, config)
+    selection = select_candidate(grid, config)
+    persist_selection(selection)
+    selected = selection["selected_strategy"]
+    for window in config["windows"]:
+        if window != validation:
+            grid.update(window_grid(data, window, scores, config))
+    results, annual = assemble_metrics(grid, selected, config)
+    decisions, diagnostics = signal_diagnostics(data, grid, config)
+    return {
+        "results.csv": results, "annual_results.csv": annual,
+        "momentum_decisions.csv": decisions, "signal_diagnostics.csv": diagnostics,
+        "asset_contributions.csv": contributions(data, grid, config),
+        "economic_gates.csv": economic_gates(results, selected, config),
+    }, grid
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output_directory", type=Path)
+    arguments = parser.parse_args()
+    directory = arguments.output_directory
+    directory.mkdir(parents=True, exist_ok=True)
+    def persist(selection):
+        with (directory / "selected_candidate.json").open("x", encoding="utf-8", newline="\n") as file:
+            json.dump(selection, file, indent=2, allow_nan=False)
+            file.write("\n")
+
+    tables, grid = run_experiment(verified_data(CONFIG), persist)
+    write_results(tables, directory)
+    from experiments.EXP_007.charts import render_charts
+    render_charts(tables, grid, directory, CONFIG)
+    print(f"Primary simulations: {len(tables['results.csv'])}")
+    print(tables["economic_gates.csv"][["window", "strategy", "gates_passed", "verdict"]]
+          .drop_duplicates().to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()
