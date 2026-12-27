@@ -113,3 +113,16 @@ def simulate(data, averages, positions, strategy, bps, config=CONFIG):
                *(f"cash_{symbol}" for symbol in symbols), *(f"equity_{symbol}" for symbol in symbols)]
     return Portfolio(pd.DataFrame(rows, columns=columns).set_index("date"),
                      pd.DataFrame(orders, columns=ORDER_FIELDS))
+
+
+def primary_grid(data, config):
+    closes = data["close"]
+    averages = moving_average(closes, config["sma_sessions"])
+    grid = {}
+    for window, (start, end) in config["windows"].items():
+        positions = execution_positions(closes.index, averages, start, end)
+        for strategy in config["strategies"]:
+            for scenario, bps in config["cost_bps"].items():
+                key = window, strategy, scenario
+                grid[key] = simulate(data, averages, positions, strategy, bps, config)
+    return grid
