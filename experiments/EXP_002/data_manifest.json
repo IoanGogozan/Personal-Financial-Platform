@@ -1,0 +1,43 @@
+{
+  "status": "BLOCKED",
+  "access_date": "2026-12-27",
+  "venue": "XOSL",
+  "currency": "NOK",
+  "symbols": ["DNB", "EQNR", "NHY", "TEL", "YAR"],
+  "execution_price_basis": "unadjusted",
+  "corporate_actions_complete": false,
+  "performance_rows": 0,
+  "coverage": {
+    "first_positive_open": "2024-12-30",
+    "last_positive_open": "2026-12-23",
+    "positive_open_sessions_per_current_isin": 499,
+    "session_counts_by_year": {"2024": 1, "2025": 250, "2026": 248},
+    "raw_rows_per_current_isin": 509,
+    "non_session_rows_excluded_per_current_isin": 10,
+    "first_close_with_126_prior_sessions": "2025-07-04"
+  },
+  "sources": {
+    "history_example": "https://live.euronext.com/en/popout-page/getHistoricalPrice/NO0010096985-XOSL",
+    "download": "https://live.euronext.com/en/ajax/AwlHistoricalPrice/getFullDownloadAjax/{isin}-XOSL?format=csv&decimal_separator=.&date_form=d%2Fm%2FY&adjusted=N",
+    "calendar": "https://www.euronext.com/en/trading/trading-hours-holidays",
+    "corporate_actions_catalog": "https://live.euronext.com/en/datashop/corporate-actions",
+    "data_policy": "https://www.euronext.com/en/data/real-time-data/pricing-specs-agreements/market-data-pricing-policies",
+    "dnb_transition": "https://www.ir.dnb.no/press-and-reports/press-releases/completion-intragroup-merger-1929984",
+    "ask_requirements": "https://www.nordnet.no/faq/kontotyper/aksjesparekonto/hva-kan-jeg-investere-i-pa-aksjesparekonto"
+  },
+  "instruments": [
+    {"symbol": "DNB", "isin": "NO0010161896", "issuer": "DNB Bank ASA", "nordnet": "https://www.nordnet.no/aksjer/kurser/dnb-bank-dnb-xosl", "dividends": "https://www.ir.dnb.no/share/shareholder-and-dividend-policy", "unadjusted_export_sha256": "ce158ba0ceebc823336360905e29d8395de1a677300dc7146b37b758fb5ebbc8"},
+    {"symbol": "EQNR", "isin": "NO0010096985", "issuer": "Equinor ASA", "nordnet": "https://www.nordnet.no/aksjer/kurser/equinor-eqnr-xosl", "dividends": "https://www.equinor.com/investors/our-dividend", "unadjusted_export_sha256": "96577836e5a2685fd7f98d9e37ba2ca10d87cffeba2710fc1726fc4548367a68"},
+    {"symbol": "NHY", "isin": "NO0005052605", "issuer": "Norsk Hydro ASA", "nordnet": "https://www.nordnet.no/aksjer/kurser/norsk-hydro-nhy-xosl", "dividends": "https://www.hydro.com/en/global/investors/the-hydro-share/dividend-data/", "unadjusted_export_sha256": "d96d1859a3ce551f8522c5497b15540592378ca74aba7d15be1ba4b3aa98df3e"},
+    {"symbol": "TEL", "isin": "NO0010063308", "issuer": "Telenor ASA", "nordnet": "https://www.nordnet.no/aksjer/kurser/telenor-tel-xosl", "dividends": "https://www.telenor.com/investors/shareholder-centre/dividend/", "unadjusted_export_sha256": "3edf252f06279ed182de860852e5a19919f19dc241a279622846ad8c62a2327c"},
+    {"symbol": "YAR", "isin": "NO0010208051", "issuer": "Yara International ASA", "nordnet": "https://www.nordnet.no/aksjer/kurser/yara-international-yar-xosl", "dividends": "https://www.yara.com/investor-relations/share-and-debt-information/dividends/", "unadjusted_export_sha256": "6c9a029ab811b4ff14511c4e7bb9263215372f48e8fcda78a291da8ef1259059"}
+  ],
+  "predecessor_checks": [
+    {"symbol": "DNB", "isin": "NO0010031479", "eligible_rows": 0, "unadjusted_export_sha256": "a723653faff3f5448f273b92b8b144632cceb93290bc3c37354ca94266b07222"}
+  ],
+  "blockers": [
+    "The public history export did not cover development, meaningful validation or the momentum warm-up before the original test start.",
+    "No complete verified ledger of corporate actions and distributions with effective dates, NOK entitlements and pay dates was obtained for the fixed universe.",
+    "The adjusted exports were not a verified total-return signal series. Four were byte-identical to their unadjusted exports despite issuer-reported cash dividends."
+  ]
+}
