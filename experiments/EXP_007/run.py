@@ -110,3 +110,68 @@ def window_grid(data, window, scores, config):
                                                config["initial_capital_usd"], scores.get(name))
             for name, rule in config["strategies"].items()
             for scenario, bps in config["cost_bps"].items()}
+
+
+def portfolio_weights(curve):
+    return curve.filter(like="weight_")
+
+
+def average_holding_duration(weights):
+    held = weights.to_numpy() > 1e-12
+    changes = np.diff(np.pad(held.astype(int), ((1, 1), (0, 0))), axis=0)
+    durations = []
+    for column in changes.T:
+        durations.extend(np.flatnonzero(column < 0) - np.flatnonzero(column > 0))
+    return np.mean(durations) if durations else np.nan
+
+
+def measure(curve, orders, decisions, initial, cutoff, config):
+    row = segment_metrics(curve.equity, orders, initial, config["annualization_sessions"])
+    drawdown = abs(row["maximum_drawdown"])
+    weights = portfolio_weights(curve)
+    row.update(drawdown_summary(curve.equity, initial))
+    row.update(worst_rolling(curve.equity, cutoff))
+    row["calmar"] = row["cagr"] / drawdown if drawdown else np.nan
+    row["scheduled_decisions"] = len(decisions)
+    row["membership_changes"] = sum(item["membership_changed"] for item in decisions)
+    row["average_holding_duration_sessions"] = average_holding_duration(weights)
+    row["average_concentration_hhi"] = weights.pow(2).sum(axis=1).mean()
+    row["mean_spy_qqq_weight"] = (weights.weight_SPY + weights.weight_QQQ).mean()
+    return row
+
+
+def benchmark_differences(rows, keys):
+    frame = pd.DataFrame(rows)
+    index = pd.MultiIndex.from_frame(frame[keys])
+    for identifier, label in ((SPY, "m0"), (EQUAL, "m1")):
+        benchmark = frame[frame.strategy == identifier].set_index(keys).reindex(index)
+        for field in ("cagr", "sharpe", "ending_capital_usd"):
+            frame[f"{field}_difference_vs_{label}"] = frame[field] - benchmark[field].to_numpy()
+    return frame
+
+
+def assemble_metrics(grid, selected, config):
+    results, annual = [], []
+    for (window, strategy, scenario), portfolio in grid.items():
+        _, cutoff = config["windows"][window]
+        initial = config["initial_capital_usd"]
+        curve, orders, decisions = portfolio.curve, portfolio.orders, portfolio.decisions
+        labels = {"window": window, "strategy": strategy, "scenario": scenario,
+                  "validation_selected": strategy == selected, "cost_bps_per_side": config["cost_bps"][scenario],
+                  "initial_signal_date": decisions[0]["signal_date"]}
+        row = measure(curve, orders, decisions, initial, cutoff, config)
+        years, opening = [], initial
+        for year, part in curve.groupby(curve.index.year):
+            first, last = part.index[0], part.index[-1]
+            yearly_orders = orders[orders.date.between(first, last)]
+            yearly_decisions = [item for item in decisions if first <= item["execution_date"] <= last]
+            year_end = min(cutoff, f"{year}-12-31")
+            metrics = measure(part, yearly_orders, yearly_decisions, opening, year_end, config)
+            years.append({**labels, "year": year, "partial_terminal_year": year_end < f"{year}-12-31", **metrics})
+            opening = part.equity.iloc[-1]
+        worst = min(years, key=lambda item: item["total_net_return"])
+        results.append({**labels, **row, "worst_calendar_year": worst["year"],
+                        "worst_calendar_year_return": worst["total_net_return"]})
+        annual.extend(years)
+    return (benchmark_differences(results, ["window", "scenario"]),
+            benchmark_differences(annual, ["window", "scenario", "year"]))
