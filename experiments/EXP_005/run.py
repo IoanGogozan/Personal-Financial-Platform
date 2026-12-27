@@ -276,3 +276,76 @@ def assemble_metrics(grid, config):
         for field in ("total_net_return", "cagr", "sharpe", "maximum_drawdown", "ending_capital_usd"):
             row[f"{field}_difference_vs_reference"] = row[field] - reference[field]
     return pd.DataFrame(metrics.values()), pd.DataFrame(annual), rolling
+
+
+def robustness_gates(results, skipped, config):
+    continuous = results[(results.window == CONTINUOUS) & (results.scope == "primary")].set_index("strategy")
+    reduced = results[(results.scope == "leave_one_out") & (results.strategy == "S5")]
+    if not continuous.index.is_unique or not set(config["variants"]) <= set(continuous.index):
+        return pd.DataFrame(), "INCONCLUSIVE"
+    original, equal = continuous.loc["S5"], continuous.loc["S1"]
+    neighbors = continuous.loc[["T3", "T4", "T6", "T7"], "cagr"]
+    if (len(reduced) != len(config["universe"])
+            or not np.isfinite([original.cagr, original.maximum_drawdown, original.sharpe,
+                                equal.cagr, *neighbors, *reduced.cagr,
+                                *(row["terminal_equity_change_fraction"] for row in skipped)]).all()):
+        return pd.DataFrame(), "INCONCLUSIVE"
+    rules = config["gates"]
+    eligible = int(((neighbors - original.cagr).abs() <= rules["neighbor_cagr_tolerance"]).sum())
+    largest_loss = max([0.0, *(-row["terminal_equity_change_fraction"] for row in skipped)])
+    positives = int((reduced.cagr > 0).sum())
+    tests = [
+        ("Net CAGR", original.cagr, ">=", rules["minimum_cagr"]),
+        ("Maximum drawdown magnitude", abs(original.maximum_drawdown), "<=", rules["maximum_drawdown_magnitude"]),
+        ("Annualized Sharpe", original.sharpe, ">=", rules["minimum_sharpe"]),
+        ("Net CAGR minus S1 net CAGR", original.cagr - equal.cagr, ">", 0.0),
+        ("Neighbor thresholds inside CAGR tolerance", eligible, ">=", rules["required_neighbors"]),
+        ("Largest single-skip terminal loss fraction", largest_loss, "<=", rules["maximum_single_skip_loss_fraction"]),
+        ("Reduced S5 universes with positive CAGR", positives, ">=", rules["required_positive_reduced_universes"]),
+    ]
+    rows = []
+    for i, (name, value, comparator, threshold) in enumerate(tests, 1):
+        passed = {">=": value >= threshold, "<=": value <= threshold, ">": value > threshold}[comparator]
+        rows.append({"gate": i, "diagnostic": name, "observed": value, "comparator": comparator,
+                     "threshold": threshold, "passed": bool(passed)})
+    count = sum(row["passed"] for row in rows)
+    verdict = "ROBUST WITHIN SAMPLE" if count >= 6 else "MIXED" if count >= 4 else "FRAGILE"
+    return pd.DataFrame(rows), verdict
+
+
+def run_experiment(data, config=CONFIG):
+    grid = primary_grid(data, config)
+    grid.update(leave_one_out_grid(data, config))
+    results, annual, rolling = assemble_metrics(grid, config)
+    original = grid[(CONTINUOUS, "S5", "")]
+    tolerance = config["reconciliation_tolerance_usd"]
+    attribution = [
+        row for variant in ("S1", "S2", "S5")
+        for row in asset_attribution(data, grid[(CONTINUOUS, variant, "")], variant,
+                                     config["initial_capital_usd"], tolerance)
+    ]
+    events = rebalance_events(data, original, config["variants"]["S5"]["threshold"], tolerance)
+    skipped = counterfactuals(data, original, events, config)
+    gates, verdict = robustness_gates(results, skipped, config)
+    frames = {"results.csv": results, "annual_results.csv": annual, "rolling_returns.csv": rolling,
+              "asset_contributions.csv": pd.DataFrame(attribution),
+              "rebalance_events.csv": pd.DataFrame(events), "counterfactuals.csv": pd.DataFrame(skipped),
+              "robustness_gates.csv": gates}
+    return frames, grid, verdict
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output_directory", type=Path)
+    args = parser.parse_args()
+    tables, grid, verdict = run_experiment(verified_data(CONFIG))
+    write_results(tables, args.output_directory)
+    from experiments.EXP_005.charts import render_charts
+    render_charts(tables, grid, args.output_directory, CONFIG["initial_capital_usd"])
+    print(f"Main simulations: {len(tables['results.csv'])}")
+    print(f"Counterfactuals: {len(tables['counterfactuals.csv'])}")
+    print(f"Diagnostic verdict: {verdict}")
+
+
+if __name__ == "__main__":
+    main()
