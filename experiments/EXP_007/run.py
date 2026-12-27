@@ -175,3 +175,82 @@ def assemble_metrics(grid, selected, config):
         annual.extend(years)
     return (benchmark_differences(results, ["window", "scenario"]),
             benchmark_differences(annual, ["window", "scenario", "year"]))
+
+
+def rank_correlation(scores, realized):
+    x, y = pd.Series(scores).rank(), pd.Series(realized).rank()
+    return float(x.corr(y)) if x.nunique() > 1 and y.nunique() > 1 else np.nan
+
+
+def decision_diagnostics(data, portfolio, passive, name):
+    symbols = data["open"].columns
+    decisions = portfolio.decisions
+    output, complete_returns, retention = [], [], []
+    for i, decision in enumerate(decisions):
+        start = decision["execution_date"]
+        following = decisions[i + 1] if i + 1 < len(decisions) else None
+        complete = following is not None
+        end = following["execution_date"] if complete else portfolio.curve.index[-1]
+        mark = "open_before" if complete else "equity"
+        asset_marks = data["open"] if complete else data["close"]
+        realized = (asset_marks.loc[end] / data["open"].loc[start] - 1).to_numpy()
+        strategy_gain = portfolio.curve.at[end, mark] / portfolio.curve.at[start, "open_before"] - 1
+        benchmark_gains = [p.curve.at[end, mark] / p.curve.at[start, "open_before"] - 1 for p in passive]
+        ranking, target = decision["ranking"], decision["target"]
+        selected = target > 0
+        correlation = rank_correlation(decision["scores"], realized) if complete else np.nan
+        def by_symbol(values):
+            return json.dumps(dict(zip(symbols, map(float, values))), separators=(",", ":"))
+
+        output.append({
+            "strategy": name, "signal_date": decision["signal_date"], "execution_date": start,
+            "evaluation_end": end, "complete_open_to_open": complete,
+            "momentum_scores": by_symbol(decision["scores"]),
+            "ranked_instruments": ",".join(symbols[ranking]),
+            "selected_instruments": ",".join(symbols[ranking[:selected.sum()]]),
+            "previous_open_weights": by_symbol(decision["previous_weights"]),
+            "target_weights": by_symbol(target), "subsequent_asset_returns": by_symbol(realized),
+            "traded_notional_usd": decision["traded_notional_usd"],
+            "turnover_fraction": decision["traded_notional_usd"] / decision["open_equity_before_usd"],
+            "transaction_costs_usd": decision["transaction_costs_usd"],
+            "open_equity_before_usd": decision["open_equity_before_usd"],
+            "open_equity_after_usd": decision["open_equity_after_usd"],
+            "subsequent_portfolio_return": strategy_gain,
+            "subsequent_m0_return": benchmark_gains[0], "subsequent_m1_return": benchmark_gains[1],
+            "spearman": correlation,
+            "spearman_status": ("DEFINED" if np.isfinite(correlation) else "UNDEFINED")
+            if complete else "INCOMPLETE_PERIOD",
+        })
+        if complete:
+            retention.append((selected & (following["target"] > 0)).sum() / selected.sum())
+            complete_returns.append((realized[ranking], realized[selected], realized[~selected]))
+    complete = pd.DataFrame(output).query("complete_open_to_open")
+    coefficient = complete.spearman.dropna()
+    summary = {
+        "completed_periods": len(complete), "incomplete_periods": len(output) - len(complete),
+        "beat_m0_pct": 100 * (complete.subsequent_portfolio_return > complete.subsequent_m0_return).mean(),
+        "beat_m1_pct": 100 * (complete.subsequent_portfolio_return > complete.subsequent_m1_return).mean(),
+        "retained_selection_pct": 100 * np.mean(retention) if retention else np.nan,
+        "spearman_defined_periods": len(coefficient), "spearman_undefined_periods": len(complete) - len(coefficient),
+        "mean_spearman": coefficient.mean(), "median_spearman": coefficient.median(),
+        "positive_spearman_pct": 100 * (coefficient > 0).mean(),
+    }
+    if complete_returns:
+        ranked, selected, unselected = zip(*complete_returns)
+        for rank, value in enumerate(np.mean(ranked, axis=0), 1):
+            summary[f"rank_{rank}_mean_return"] = value
+        summary["selected_mean_return"] = np.mean(selected)
+        summary["unselected_mean_return"] = np.mean(unselected)
+    return output, {"strategy": name, **summary}
+
+
+def signal_diagnostics(data, grid, config):
+    scenario = config["primary_scenario"]
+    passive = [grid[(CONTINUOUS, strategy, scenario)] for strategy in (SPY, EQUAL)]
+    decisions, summaries = [], []
+    for name, rule in config["strategies"].items():
+        if "top" in rule:
+            rows, summary = decision_diagnostics(data, grid[(CONTINUOUS, name, scenario)], passive, name)
+            decisions.extend(rows)
+            summaries.append(summary)
+    return pd.DataFrame(decisions), pd.DataFrame(summaries)
