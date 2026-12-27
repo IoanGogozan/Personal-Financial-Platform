@@ -203,12 +203,12 @@ def assemble_metrics(grid, config):
             with_benchmarks(annual, ["window", "scenario", "year"], config))
 
 
-def defensive_events(orders, strategy):
+def defensive_events(orders, strategy, window, scenario):
     changed = orders[~orders.initial.astype(bool)].copy()
     changed["reduced"] = changed.new_target < changed.old_target
     rows = []
     for (date, reduced), trades in changed.groupby(["date", "reduced"], sort=True):
-        rows.append({"strategy": strategy, "window": CONTINUOUS, "scenario": "B",
+        rows.append({"strategy": strategy, "window": window, "scenario": scenario,
                      "signal_date": trades.signal_date.iloc[0], "execution_date": date,
                      "direction": "reduce" if reduced else "restore",
                      "affected_instruments": ",".join(trades.symbol),
@@ -292,17 +292,21 @@ def episode_rows(active, passive, strategy, benchmark, events, initial):
 
 def protection_diagnostics(grid, config):
     events, episodes, cycles = [], [], []
-    scenario = config["primary_scenario"]
-    for strategy, spec in config["strategies"].items():
+    for (window, strategy, scenario), active in grid.items():
+        spec = config["strategies"][strategy]
         if spec["rule"].endswith("_passive"):
             continue
-        benchmark = spec["benchmark"]
-        active = grid[(CONTINUOUS, strategy, scenario)]
-        passive = grid[(CONTINUOUS, benchmark, scenario)]
-        changes = defensive_events(active.orders, strategy)
+        changes = defensive_events(active.orders, strategy, window, scenario)
         events.extend(changes)
-        episodes.extend(episode_rows(active, passive, strategy, benchmark, changes, config["initial_capital_usd"]))
-        cycles.extend(defensive_cycles(active, passive, strategy, benchmark, config))
+        if window != CONTINUOUS or scenario != config["primary_scenario"]:
+            continue
+        benchmark = spec["benchmark"]
+        passive = grid[(CONTINUOUS, benchmark, scenario)]
+        labels = {"window": window, "scenario": scenario}
+        episodes.extend({**labels, **row} for row in episode_rows(
+            active, passive, strategy, benchmark, changes, config["initial_capital_usd"]
+        ))
+        cycles.extend({**labels, **row} for row in defensive_cycles(active, passive, strategy, benchmark, config))
     return pd.DataFrame(events), pd.DataFrame(episodes), pd.DataFrame(cycles)
 
 
