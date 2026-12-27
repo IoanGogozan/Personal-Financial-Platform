@@ -180,3 +180,99 @@ def counterfactuals(data, original, events, config):
             "maximum_drawdown_change": metrics["maximum_drawdown"] - reference["maximum_drawdown"],
         })
     return rows
+
+
+def drawdown_episodes(equity, initial):
+    peak, peak_date = initial, equity.index[0]
+    active = None
+    episodes = []
+    for date, mark in equity.items():
+        if mark >= peak:
+            if active is not None:
+                episodes.append({**active, "recovery": date, "observed_to": date, "censored": False,
+                                 "days": (date - peak_date).days})
+                active = None
+            peak, peak_date = mark, date
+            continue
+        drawdown = mark / peak - 1
+        if active is None:
+            active = {"peak": peak_date, "trough": date, "drawdown": drawdown, "sessions": 0}
+        if drawdown < active["drawdown"]:
+            active["drawdown"], active["trough"] = drawdown, date
+        active["sessions"] += 1
+    if active is not None:
+        end = equity.index[-1]
+        episodes.append({**active, "recovery": None, "observed_to": end, "censored": True,
+                         "days": (end - peak_date).days})
+    return episodes
+
+
+def drawdown_summary(equity, initial):
+    episodes = drawdown_episodes(equity, initial)
+    worst = min(episodes, key=lambda event: event["drawdown"], default={})
+    longest = max(episodes, key=lambda event: (event["days"], event["sessions"]), default={})
+    open_episode = episodes[-1] if episodes and episodes[-1]["censored"] else {}
+    fields = ("peak", "trough", "recovery", "observed_to", "censored", "days", "sessions", "drawdown")
+    return {f"{label}_{field}": episode.get(field)
+            for label, episode in (("max_dd", worst), ("longest_underwater", longest),
+                                   ("open_drawdown", open_episode)) for field in fields}
+
+
+def rolling_returns(curves, horizons, cutoff):
+    """Use complete month-end marks and equal horizon comparisons."""
+    equity = pd.DataFrame(curves)
+    months = equity.groupby(equity.index.to_period("M")).tail(1)
+    end = pd.Timestamp(cutoff)
+    if end < end + pd.offsets.MonthEnd(0):
+        months = months[months.index.to_period("M") < end.to_period("M")]
+    rows = []
+    for horizon in horizons:
+        change = months / months.shift(horizon)
+        returns = change ** (12 / horizon) - 1
+        for index, (date, values) in enumerate(returns.iloc[horizon:].iterrows()):
+            for name, value in values.items():
+                rows.append({"strategy": name, "months": horizon,
+                             "from_month_end": months.index[index], "through_month_end": date,
+                             "return_or_annualized_return": value,
+                             "beats_s0": value > values["S0"], "beats_s1": value > values["S1"]})
+    return pd.DataFrame(rows, columns=["strategy", "months", "from_month_end", "through_month_end",
+                                      "return_or_annualized_return", "beats_s0", "beats_s1"])
+
+
+def assemble_metrics(grid, config):
+    initial, annualizer = config["initial_capital_usd"], config["annualization_sessions"]
+    curves = {variant: grid[(CONTINUOUS, variant, "")].curve.equity for variant in config["variants"]}
+    rolling = rolling_returns(curves, config["rolling_months"], config["known_snapshot_cutoff"])
+    metrics = {}
+    annual = []
+    for key, portfolio in grid.items():
+        window, strategy, omitted = key
+        full, years = observations(portfolio, initial, annualizer)
+        metrics[key] = {
+            "scope": "leave_one_out" if omitted else "primary",
+            "window": window, "strategy": strategy, "omitted_instrument": omitted,
+            "cost_bps_per_side": config["cost_bps_per_side"],
+            "threshold": config["variants"][strategy]["threshold"],
+            **full,
+        }
+        if window == CONTINUOUS and not omitted:
+            metrics[key].update(drawdown_summary(portfolio.curve.equity, initial))
+            for horizon in config["rolling_months"]:
+                subset = rolling[(rolling.strategy == strategy) & (rolling.months == horizon)]
+                metrics[key].update({
+                    f"worst_rolling_{horizon}m": subset.return_or_annualized_return.min(),
+                    f"rolling_{horizon}m_beats_s0_pct": 100 * subset.beats_s0.mean(),
+                    f"rolling_{horizon}m_beats_s1_pct": 100 * subset.beats_s1.mean(),
+                    f"rolling_{horizon}m_windows": len(subset),
+                })
+            for year in years:
+                label = year["year"]
+                start, end = config["windows"][CONTINUOUS]
+                partial = start > f"{label}-01-01" or end < f"{label}-12-31"
+                annual.append({"strategy": strategy, "partial_year": partial, **year})
+    for (window, strategy, omitted), row in metrics.items():
+        reference = metrics[(window, strategy if omitted else "S1", "")]
+        row["comparison_reference"] = reference["strategy"]
+        for field in ("total_net_return", "cagr", "sharpe", "maximum_drawdown", "ending_capital_usd"):
+            row[f"{field}_difference_vs_reference"] = row[field] - reference[field]
+    return pd.DataFrame(metrics.values()), pd.DataFrame(annual), rolling
