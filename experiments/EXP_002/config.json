@@ -1,0 +1,41 @@
+{
+  "experiment": "EXP_002",
+  "baseline_commit": "d2acbfd7d887ff8215124908cb88325c9cb5cc8f",
+  "baseline": {
+    "prices_sha256": "e1ece472228fa96f71d7b0001392b3372f88ae693807fc8370c0c56b095106fa",
+    "manifest_sha256": "61437e636b99f0e472c727f285fd3a0249c18987c59978c1f4f2a7a1066f6f59",
+    "python": "3.12.10",
+    "tests_passed": 12,
+    "tests_failed": 0,
+    "archived_simulations_reproduced_in_audit": 42,
+    "initial_capital_usd": 10000,
+    "etf_cost_bps": 15,
+    "crypto_cost_bps": 30
+  },
+  "initial_capital_nok": 50000,
+  "currency": "NOK",
+  "venue": "XOSL",
+  "broker": "Nordnet Norway",
+  "commission_tier": "Normal",
+  "commission_rate": 0.00049,
+  "minimum_commission_nok": 79,
+  "fee_source": "https://www.nordnet.no/kundeservice/prisliste",
+  "fee_access_date": "2026-12-27",
+  "default_scenario": "C",
+  "scenarios": {
+    "A": {"commission": false, "slippage_bps": 0},
+    "B": {"commission": true, "slippage_bps": 0},
+    "C": {"commission": true, "slippage_bps": 10},
+    "D": {"commission": true, "slippage_bps": 25}
+  },
+  "periods": {
+    "Development": ["2018-01-01", "2022-12-31"],
+    "Validation": ["2023-01-01", "2024-12-31"],
+    "Retrospective test": ["2025-01-01", "2026-12-26"]
+  },
+  "step": 5,
+  "momentum_slots": 2,
+  "strategies": ["Equal Weight", "Momentum 126 + Trend", "Equal-weight Buy and Hold", "Cash"],
+  "universe_selection": "Prespecify one liquid established company each in energy, banking, telecommunications, metals and fertilizers from Nordnet's published Oslo stock list. Require NOK, Oslo Bors main market, Norwegian issuer and public Nordnet coverage. Freeze the five names before reading historical returns. Use ticker order for whole-share funding priority and signal ties.",
+  "universe": ["DNB", "EQNR", "NHY", "TEL", "YAR"]
+}
