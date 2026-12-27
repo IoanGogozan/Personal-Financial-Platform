@@ -1,0 +1,47 @@
+{
+  "experiment": "EXP_004",
+  "baseline_commit": "91ede510fc1ab998df8eb4e97fa82a6b14e196ec",
+  "prices_sha256": "e1ece472228fa96f71d7b0001392b3372f88ae693807fc8370c0c56b095106fa",
+  "manifest_sha256": "61437e636b99f0e472c727f285fd3a0249c18987c59978c1f4f2a7a1066f6f59",
+  "market": "ETF",
+  "universe": ["SPY", "QQQ", "IWM", "TLT", "GLD"],
+  "initial_capital_usd": 10000,
+  "cash_interest_rate": 0,
+  "fractional_positions": true,
+  "long_only": true,
+  "terminal_liquidation": false,
+  "initial_entry": "Precommitted first open of each research period for all strategies",
+  "periodic_anchor": "Index zero of the common ETF snapshot, 2016-12-27 close; execute on the next observed session",
+  "threshold_absolute_weight": 0.05,
+  "annualization_sessions": 252,
+  "periods": {
+    "Development": ["2018-01-01", "2022-12-31"],
+    "Validation": ["2023-01-01", "2024-12-31"],
+    "Retrospective test": ["2025-01-01", "2026-12-26"]
+  },
+  "strategies": {
+    "S0_SPY_BH": {"target": [1, 0, 0, 0, 0], "cadence": null},
+    "S1_EQUAL_BH": {"target": [0.2, 0.2, 0.2, 0.2, 0.2], "cadence": null},
+    "S2_WEEKLY": {"target": [0.2, 0.2, 0.2, 0.2, 0.2], "cadence": 5},
+    "S3_MONTHLY": {"target": [0.2, 0.2, 0.2, 0.2, 0.2], "cadence": 21},
+    "S4_QUARTERLY": {"target": [0.2, 0.2, 0.2, 0.2, 0.2], "cadence": 63},
+    "S5_THRESHOLD": {"target": [0.2, 0.2, 0.2, 0.2, 0.2], "cadence": "threshold"}
+  },
+  "cost_bps": {"A": 0, "B": 15, "C": 30, "D": 50},
+  "primary_scenario": "B",
+  "selection": {
+    "period": "Validation",
+    "scenario": "B",
+    "eligible": ["S2_WEEKLY", "S3_MONTHLY", "S4_QUARTERLY", "S5_THRESHOLD"],
+    "order": ["highest Sharpe", "lowest annualized turnover", "ascending strategy ID"]
+  },
+  "gates": {
+    "minimum_net_cagr": 0.08,
+    "maximum_drawdown_magnitude": 0.25,
+    "minimum_sharpe": 0.8,
+    "stress_scenario": "D",
+    "stress_minimum_total_net_return_exclusive": 0,
+    "minimum_sharpe_improvement_vs_equal_bh": 0.1,
+    "maximum_cagr_shortfall_vs_equal_bh": 0.01
+  }
+}
