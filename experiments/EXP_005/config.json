@@ -1,0 +1,44 @@
+{
+  "experiment": "EXP_005",
+  "baseline_commit": "2da1b9118424608b42d89a959ab02d669e1a758e",
+  "prices_sha256": "e1ece472228fa96f71d7b0001392b3372f88ae693807fc8370c0c56b095106fa",
+  "manifest_sha256": "61437e636b99f0e472c727f285fd3a0249c18987c59978c1f4f2a7a1066f6f59",
+  "market": "ETF",
+  "universe": ["SPY", "QQQ", "IWM", "TLT", "GLD"],
+  "initial_capital_usd": 10000,
+  "cash_interest_rate": 0,
+  "cost_bps_per_side": 15,
+  "fractional_positions": true,
+  "long_only": true,
+  "terminal_liquidation": false,
+  "annualization_sessions": 252,
+  "known_snapshot_cutoff": "2026-12-26",
+  "windows": {
+    "Continuous": ["2018-01-01", "2026-12-26"],
+    "Development": ["2018-01-01", "2022-12-31"],
+    "Validation": ["2023-01-01", "2024-12-31"],
+    "Retrospective test": ["2025-01-01", "2026-12-26"]
+  },
+  "variants": {
+    "S0": {"base": "S0_SPY_BH", "threshold": null},
+    "S1": {"base": "S1_EQUAL_BH", "threshold": null},
+    "S2": {"base": "S2_WEEKLY", "threshold": null},
+    "T3": {"base": "S5_THRESHOLD", "threshold": 0.03},
+    "T4": {"base": "S5_THRESHOLD", "threshold": 0.04},
+    "S5": {"base": "S5_THRESHOLD", "threshold": 0.05},
+    "T6": {"base": "S5_THRESHOLD", "threshold": 0.06},
+    "T7": {"base": "S5_THRESHOLD", "threshold": 0.07}
+  },
+  "leave_one_out": {"variants": ["S1", "S5"], "window": "Continuous"},
+  "reconciliation_tolerance_usd": 0.01,
+  "rolling_months": [12, 36],
+  "gates": {
+    "minimum_cagr": 0.08,
+    "maximum_drawdown_magnitude": 0.30,
+    "minimum_sharpe": 0.70,
+    "required_neighbors": 3,
+    "neighbor_cagr_tolerance": 0.015,
+    "maximum_single_skip_loss_fraction": 0.05,
+    "required_positive_reduced_universes": 4
+  }
+}
