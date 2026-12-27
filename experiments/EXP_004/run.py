@@ -193,6 +193,38 @@ def run_experiment(data, config=CONFIG):
     return {"results.csv": full, "annual_results.csv": years, "cost_impact.csv": cost}, selected
 
 
+def evaluate_challenger(results, selected, config=CONFIG):
+    """Apply the frozen gates to the validation-selected strategy only."""
+    test = results[results.period == "Retrospective test"].set_index(["strategy", "scenario"])
+    primary_scenario = config["primary_scenario"]
+    thresholds = config["gates"]
+    keys = [(selected, primary_scenario), (selected, thresholds["stress_scenario"]),
+            (EQUAL_BH, primary_scenario)]
+    if not test.index.is_unique or any(key not in test.index for key in keys):
+        return {}, "INCONCLUSIVE"
+    primary, stress, benchmark = (test.loc[key] for key in keys)
+    inputs = [primary.cagr, primary.maximum_drawdown, primary.sharpe, stress.total_net_return,
+              benchmark.cagr, benchmark.sharpe]
+    if not np.isfinite(inputs).all():
+        return {}, "INCONCLUSIVE"
+    required_sharpe = Decimal(str(benchmark.sharpe)) + Decimal(str(thresholds["minimum_sharpe_improvement_vs_equal_bh"]))
+    minimum_cagr = Decimal(str(benchmark.cagr)) - Decimal(str(thresholds["maximum_cagr_shortfall_vs_equal_bh"]))
+    gates = {
+        "net_cagr": primary.cagr >= thresholds["minimum_net_cagr"],
+        "maximum_drawdown": abs(primary.maximum_drawdown) <= thresholds["maximum_drawdown_magnitude"],
+        "sharpe": primary.sharpe >= thresholds["minimum_sharpe"],
+        "positive_stress_return": stress.total_net_return > thresholds["stress_minimum_total_net_return_exclusive"],
+        "advantage_vs_equal_buy_and_hold": (
+            primary.cagr > benchmark.cagr
+            or (Decimal(str(primary.sharpe)) >= required_sharpe
+                and Decimal(str(primary.cagr)) >= minimum_cagr)
+        ),
+    }
+    passed = sum(gates.values())
+    verdict = "PROMISING" if passed == 5 else "MIXED" if passed >= 3 else "NOT PROMISING"
+    return {gate: bool(value) for gate, value in gates.items()}, verdict
+
+
 def verified_data(config):
     for name, digest in (("prices.csv", "prices_sha256"), ("manifest.json", "manifest_sha256")):
         payload = (ROOT / "data" / name).read_bytes()
@@ -220,8 +252,11 @@ def main():
     arguments = parser.parse_args()
     tables, challenger = run_experiment(verified_data(CONFIG))
     write_results(tables, arguments.output_directory)
+    gates, verdict = evaluate_challenger(tables["results.csv"], challenger)
     print(f"Validation-selected challenger: {challenger}")
     print(f"Primary simulations: {len(tables['results.csv'])}")
+    print(f"Economic gates: {json.dumps(gates)}")
+    print(f"Economic verdict: {verdict}")
 
 
 if __name__ == "__main__":

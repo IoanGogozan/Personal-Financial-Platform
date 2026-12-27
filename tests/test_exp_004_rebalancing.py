@@ -8,7 +8,7 @@ import pandas as pd
 
 from engine import simulate as audited_simulate
 from experiments.EXP_004.run import (
-    CONFIG, choose_challenger, run_experiment, simulate, threshold_hit,
+    CONFIG, choose_challenger, evaluate_challenger, run_experiment, simulate, threshold_hit,
     threshold_limits, verified_data, write_results,
 )
 from strategies import LabConfig, LabStrategy
@@ -121,6 +121,21 @@ class ETFRebalancingTests(unittest.TestCase):
         ]
         examples.append({**examples[-1], "period": "Retrospective test", "sharpe": 100})
         self.assertEqual(choose_challenger(examples, policy), "S3_MONTHLY")
+
+    def test_frozen_economic_gates_include_the_cagr_and_sharpe_boundaries(self):
+        common = {"period": "Retrospective test", "maximum_drawdown": -.25,
+                  "cagr": .09, "sharpe": .9, "total_net_return": .2}
+        results = pd.DataFrame([
+            {**common, "strategy": "S5_THRESHOLD", "scenario": "B"},
+            {**common, "strategy": "S5_THRESHOLD", "scenario": "D", "total_net_return": 0},
+            {**common, "strategy": "S1_EQUAL_BH", "scenario": "B", "cagr": .10, "sharpe": .80},
+        ])
+        gates, verdict = evaluate_challenger(results, "S5_THRESHOLD")
+        self.assertEqual(verdict, "MIXED")
+        self.assertEqual(sum(gates.values()), 4)
+        self.assertFalse(gates["positive_stress_return"])
+        self.assertTrue(gates["advantage_vs_equal_buy_and_hold"])
+        self.assertEqual(evaluate_challenger(results.iloc[:1], "S5_THRESHOLD"), ({}, "INCONCLUSIVE"))
 
     def test_deterministic_csvs_and_annual_capital_continuity(self):
         dates = pd.bdate_range("2019-12-16", "2020-01-31")

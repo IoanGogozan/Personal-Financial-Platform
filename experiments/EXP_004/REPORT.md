@@ -17,3 +17,24 @@ At 15 bps, the weekly implementation reproduces the audited Equal Weight equity 
 | Development | 1,259 | 2018-01-02 | 2018-01-03 |
 | Validation | 502 | 2023-01-03 | 2023-01-05 |
 | Retrospective test | 497 | 2025-01-02 | 2025-01-02 |
+
+## Validation selection and retrospective gates
+
+The runner freezes the challenger immediately after validation and before simulating the retrospective period. The predeclared order is highest scenario B validation Sharpe, then lowest annualized turnover, then ascending strategy ID. No tie-break was needed.
+
+| Challenger | Validation Sharpe, B | Annualized turnover, B |
+|---|---:|---:|
+| S2_WEEKLY | 1.55130 | 104.13% |
+| S3_MONTHLY | 1.55151 | 71.03% |
+| S4_QUARTERLY | 1.53815 | 54.95% |
+| **S5_THRESHOLD** | **1.56113** | **46.85%** |
+
+| Predefined retrospective gate | S5_THRESHOLD outcome | Result |
+|---|---:|---|
+| B net CAGR ≥ 8% | 12.54% | PASS |
+| B drawdown magnitude ≤ 25% | 12.92% | PASS |
+| B Sharpe ≥ 0.80 | 0.88162 | PASS |
+| D net total return > 0 | +25.77% | PASS |
+| B higher CAGR than S1, or ≥0.10 more Sharpe with at most 1 pp lower CAGR | 12.54% vs 11.46% CAGR, +1.08 pp. Sharpe improvement +0.08116. | PASS via higher CAGR |
+
+**Economic research verdict — PROMISING (5/5).** This label follows the configured gates for this retrospective sample.
