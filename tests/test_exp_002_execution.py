@@ -1,10 +1,12 @@
 import unittest
 from decimal import Decimal
 from fractions import Fraction
+import json
 
 import pandas as pd
 
 from experiments.EXP_002.execution import Dividend, Fees, Split, rebalance, simulate
+from experiments.EXP_002.run import DIRECTORY, compare
 
 
 ZERO = Fees(Decimal("0"), Decimal("0"), 0)
@@ -83,3 +85,20 @@ class OsloExecutionTests(unittest.TestCase):
         repeated, repeat_orders = simulate(prices, prices, weights, date[0], date[-1], 1000, NORMAL)
         pd.testing.assert_frame_equal(curve, repeated)
         self.assertEqual(orders, repeat_orders)
+
+    def test_frozen_comparison_reports_every_strategy_and_scenario(self):
+        config = json.loads((DIRECTORY / "config.json").read_text(encoding="utf-8"))
+        config["periods"] = {"Test fixture": ["2025-01-06", "2025-01-17"]}
+        dates = pd.bdate_range("2024-12-30", "2025-01-17")
+        prices = pd.DataFrame(100.0, index=dates, columns=config["universe"])
+        panels = {"open": prices, "close": prices, "signal_close": prices}
+        report = compare(config, panels, [], [])
+        self.assertEqual(len(report), 32)
+        free = report[(report.strategy == "Equal Weight") & (report.scenario == "A")]
+        paid = report[(report.strategy == "Equal Weight") & (report.scenario == "C")]
+        self.assertTrue((free.total_net_return.abs() < 1e-12).all())
+        self.assertTrue((paid.return_change_vs_zero_cost < 0).all())
+        self.assertTrue((paid.commissions_nok > 0).all())
+        self.assertTrue((paid.slippage_nok > 0).all())
+        benchmark = report[report.strategy == "Equal-weight Buy and Hold"]
+        self.assertTrue((benchmark.excess_return_vs_buy_and_hold.abs() < 1e-12).all())
