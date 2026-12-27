@@ -34,6 +34,47 @@
     "original_retrieval_date": "2026-12-27",
     "retrieval_time_precision": "original retrieval recorded to calendar day",
     "type": "preserved upstream Euronext CSV exports",
-    "production_candidate": false
+    "production_candidate": false,
+    "adjusted_sha256": {
+      "DNB": "ce158ba0ceebc823336360905e29d8395de1a677300dc7146b37b758fb5ebbc8",
+      "EQNR": "9f16d102f10c58e540b02949e0ed4747b91e3cb48e3a17947833f25de2f55113",
+      "NHY": "d96d1859a3ce551f8522c5497b15540592378ca74aba7d15be1ba4b3aa98df3e",
+      "TEL": "3edf252f06279ed182de860852e5a19919f19dc241a279622846ad8c62a2327c",
+      "YAR": "6c9a029ab811b4ff14511c4e7bb9263215372f48e8fcda78a291da8ef1259059"
+    }
+  },
+  "calendar": {
+    "implementation": "calendar.py",
+    "exchange_calendars_crosscheck_version": "4.13.4",
+    "sessions_2017_through_cutoff": 2505,
+    "symmetric_difference_with_package": 0,
+    "last_session": "2026-12-23"
+  },
+  "corporate_actions": {
+    "coverage_complete": false,
+    "split_and_reverse_split_coverage": "unverified",
+    "other_capital_events_coverage": "unverified",
+    "ordinary_and_extraordinary_distributions": "issuer samples verified; full ledger unavailable",
+    "signal_prices_constructed": false,
+    "issuer_sources": {
+      "DNB": ["https://www.ir.dnb.no/share/shareholder-and-dividend-policy", "https://www.ir.dnb.no/press-and-reports/press-releases/information-regarding-intragroup-merger-and-listing-dnb-bank-asa"],
+      "EQNR": ["https://www.equinor.com/investors/our-dividend", "https://www.equinor.com/no/nyheter/20250220-kontantutbytte-per-aksje-q3-2024", "https://www.equinor.com/news/archive/16may2018-changes-name-equinor"],
+      "NHY": ["https://www.hydro.com/en/global/investors/the-hydro-share/dividend-data/", "https://www.hydro.com/en/global/media/news/2026/minutes-from-the-annual-general-meeting-2026/"],
+      "TEL": ["https://www.telenor.com/investors/shareholder-centre/dividend/", "https://live.euronext.com/en/products/equities/company-news/2026-02-06-key-information-relating-proposed-cash-dividend-telenor", "https://newsweb.oslobors.no/message/684103"],
+      "YAR": ["https://www.yara.com/investor-relations/share-and-debt-information/dividends/", "https://www.yara.com/corporate-releases/key-information-related-to-proposed-cash-dividend-to-be-paid-by-yara-international-asa5/"]
+    },
+    "exchange_event_source": "https://live.euronext.com/en/datashop/corporate-actions",
+    "dnb_continuity": {
+      "predecessor_isin": "NO0010031479",
+      "successor_isin": "NO0010161896",
+      "temporary_predecessor_ticker": "DNBH",
+      "final_predecessor_session": "2021-07-01",
+      "first_successor_session": "2021-07-02",
+      "settlement_delivery_date": "2021-07-06",
+      "exchange_ratio": "1/1",
+      "issuer_transition_verified": true,
+      "historical_price_mapping_verified": false,
+      "execution_treatment_verified": false
+    }
   }
 }
