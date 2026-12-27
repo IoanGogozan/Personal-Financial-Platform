@@ -1,0 +1,8 @@
+gate,diagnostic,observed,comparator,threshold,passed
+1,Net CAGR,0.10584688444749069,>=,0.08,True
+2,Maximum drawdown magnitude,0.26439803201731904,<=,0.3,True
+3,Annualized Sharpe,0.7906332285453452,>=,0.7,True
+4,Net CAGR minus S1 net CAGR,-0.008342750688863365,>,0.0,False
+5,Neighbor thresholds inside CAGR tolerance,4.0,>=,3.0,True
+6,Largest single-skip terminal loss fraction,0.0,<=,0.05,True
+7,Reduced S5 universes with positive CAGR,5.0,>=,4.0,True
