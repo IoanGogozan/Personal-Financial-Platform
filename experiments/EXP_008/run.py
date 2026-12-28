@@ -132,3 +132,10 @@ def simulate(data, start, end, rule, bps, initial, signals):
                *(["cash_btc_sleeve", "cash_eth_sleeve"] if independent else ["cash_pool"])]
     return Portfolio(pd.DataFrame(rows, columns=columns).set_index("date"),
                      pd.DataFrame(orders, columns=ORDER_FIELDS), transitions)
+
+
+def window_grid(data, window, signals, config):
+    start, end = config["windows"][window]
+    return {(window, name, scenario): simulate(
+        data, start, end, spec["rule"], bps, config["initial_capital_usd"], signals
+    ) for name, spec in config["strategies"].items() for scenario, bps in config["cost_bps"].items()}
