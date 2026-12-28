@@ -311,3 +311,33 @@ def market_episodes(grid, config):
                 "rebound_days_with_cash": cash_days, "cash_weighted_positive_passive_rebound_proxy": proxy,
             })
     return pd.DataFrame(rows)
+
+
+def select_candidate(grid, config):
+    selection = config["selection"]
+    window, scenario = selection["window"], selection["scenario"]
+    candidates = []
+    for strategy, spec in config["strategies"].items():
+        if spec["rule"].endswith("_passive"):
+            continue
+        portfolio = grid[(window, strategy, scenario)]
+        metrics = segment_metrics(portfolio.curve.equity, portfolio.orders, config["initial_capital_usd"],
+                                  config["annualization_sessions"])
+        candidates.append({"strategy": strategy, "sharpe": float(metrics["sharpe"]),
+                           "drawdown_magnitude": float(abs(metrics["maximum_drawdown"])),
+                           "annualized_turnover": float(metrics["annualized_turnover"])})
+    winner = min(candidates, key=lambda row: (-row["sharpe"], row["drawdown_magnitude"],
+                                             row["annualized_turnover"], row["strategy"]))
+    return {"selected_strategy": winner["strategy"], **selection, "candidates": candidates}
+
+
+def run_grid(data, persist_selection, config):
+    signals = weekly_signals(data, config)
+    validation = config["selection"]["window"]
+    grid = window_grid(data, validation, signals, config)
+    selection = select_candidate(grid, config)
+    persist_selection(selection)
+    for window in config["windows"]:
+        if window != validation:
+            grid.update(window_grid(data, window, signals, config))
+    return grid, selection["selected_strategy"]
