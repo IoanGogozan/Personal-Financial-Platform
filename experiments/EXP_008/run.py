@@ -139,3 +139,67 @@ def window_grid(data, window, signals, config):
     return {(window, name, scenario): simulate(
         data, start, end, spec["rule"], bps, config["initial_capital_usd"], signals
     ) for name, spec in config["strategies"].items() for scenario, bps in config["cost_bps"].items()}
+
+
+def measure(curve, orders, transitions, initial, cutoff, config):
+    row = segment_metrics(curve.equity, orders, initial, config["annualization_sessions"])
+    dd = abs(row["maximum_drawdown"])
+    row["calmar"] = row["cagr"] / dd if dd else np.nan
+    row.update(drawdown_summary(curve.equity, initial))
+    row["longest_underwater_days"] = row["longest_underwater_days"] or 0
+    row.update(worst_rolling(curve.equity, cutoff))
+    row["exposure_changes"] = sum(not event["initial"] for event in transitions)
+    row["average_btc_allocation"] = curve.btc_weight.mean()
+    row["average_eth_allocation"] = curve.eth_weight.mean()
+    row["average_cash_allocation"] = curve.cash_weight.mean()
+    row["time_invested_fraction"] = ((curve.btc_weight + curve.eth_weight) > 1e-12).mean()
+    row.pop("rebalance_events")
+    return row
+
+
+def benchmark_comparisons(rows, keys, config):
+    frame = pd.DataFrame(rows)
+    reference = frame.set_index([*keys, "strategy"])
+    comparisons = []
+    for row in rows:
+        lookup = tuple(row[field] for field in keys)
+        benchmark = config["strategies"][row["strategy"]]["benchmark"]
+        measures = {"mapped_benchmark": benchmark}
+        for label, identifier in (("mapped", benchmark), ("btc", BTC)):
+            peer = reference.loc[(*lookup, identifier)]
+            measures[f"cagr_difference_vs_{label}"] = row["cagr"] - peer.cagr
+            measures[f"sharpe_difference_vs_{label}"] = row["sharpe"] - peer.sharpe
+            measures[f"relative_drawdown_reduction_vs_{label}"] = (
+                1 - abs(row["maximum_drawdown"]) / abs(peer.maximum_drawdown)
+                if peer.maximum_drawdown else np.nan
+            )
+        comparisons.append(measures)
+    return pd.concat([frame, pd.DataFrame(comparisons)], axis=1)
+
+
+def assemble_metrics(grid, selected, config):
+    primary, annual = [], []
+    initial = config["initial_capital_usd"]
+    for (window, strategy, scenario), portfolio in grid.items():
+        start, cutoff = config["windows"][window]
+        curve, orders, transitions = portfolio.curve, portfolio.orders, portfolio.transitions
+        labels = {"window": window, "strategy": strategy, "scenario": scenario,
+                  "validation_selected": strategy == selected, "cost_bps_per_side": config["cost_bps"][scenario],
+                  "initial_signal_bar_date": transitions[0]["signal_bar_date"]}
+        row = measure(curve, orders, transitions, initial, cutoff, config)
+        opening, years = initial, []
+        for year, part in curve.groupby(curve.index.year):
+            first, last = part.index[0], part.index[-1]
+            year_end = min(cutoff, f"{year}-12-31")
+            year_trades = orders[orders.date.between(first, last)]
+            year_changes = [event for event in transitions if first <= event["execution_utc"] <= last]
+            partial = first > pd.Timestamp(f"{year}-01-01") or last < pd.Timestamp(f"{year}-12-31")
+            metrics = measure(part, year_trades, year_changes, opening, year_end, config)
+            years.append({**labels, "year": year, "partial_year": partial, **metrics})
+            opening = part.equity.iloc[-1]
+        worst = min(years, key=lambda item: item["total_net_return"])
+        primary.append({**labels, **row, "worst_calendar_year": worst["year"],
+                        "worst_calendar_year_return": worst["total_net_return"]})
+        annual.extend(years)
+    return (benchmark_comparisons(primary, ["window", "scenario"], config),
+            benchmark_comparisons(annual, ["window", "scenario", "year"], config))
