@@ -1,0 +1,38 @@
+{
+  "baseline_commit": "7287b4fa0bbf935e5071771f0583f48f9fde1727",
+  "prices_sha256": "e1ece472228fa96f71d7b0001392b3372f88ae693807fc8370c0c56b095106fa",
+  "manifest_sha256": "61437e636b99f0e472c727f285fd3a0249c18987c59978c1f4f2a7a1066f6f59",
+  "market": "Crypto",
+  "universe": ["BTC-USD", "ETH-USD"],
+  "timezone": "UTC",
+  "initial_capital_usd": 10000,
+  "cash_interest_rate": 0,
+  "fractional_positions": true,
+  "long_only": true,
+  "terminal_liquidation": false,
+  "annualization_sessions": 365,
+  "sma_days": 200,
+  "momentum_days": 126,
+  "signal_weekday": 6,
+  "complete_bar_delay_after_close": 1,
+  "entry": "First Tuesday open in the requested window with an eligible preceding Sunday UTC signal for both assets.",
+  "windows": {
+    "Continuous": ["2018-01-01", "2026-12-26"],
+    "Development": ["2018-01-01", "2022-12-31"],
+    "Validation": ["2023-01-01", "2024-12-31"],
+    "Retrospective test": ["2025-01-01", "2026-12-26"]
+  },
+  "cost_bps": {"A": 0, "B": 30, "C": 50, "D": 100},
+  "primary_scenario": "B",
+  "strategies": {
+    "C0_BTC_BH": {"rule": "btc_passive", "benchmark": "C0_BTC_BH"},
+    "C1_ETH_BH": {"rule": "eth_passive", "benchmark": "C1_ETH_BH"},
+    "C2_EQUAL_BH": {"rule": "equal_passive", "benchmark": "C2_EQUAL_BH"},
+    "C3_BTC_TREND": {"rule": "btc_trend", "benchmark": "C0_BTC_BH"},
+    "C4_INDEPENDENT_TREND": {"rule": "independent", "benchmark": "C2_EQUAL_BH"},
+    "C5_RELATIVE_MOMENTUM": {"rule": "relative", "benchmark": "C2_EQUAL_BH"},
+    "C6_DUAL_MOMENTUM": {"rule": "dual", "benchmark": "C2_EQUAL_BH"}
+  },
+  "selection": {"window": "Validation", "scenario": "B", "order": ["highest Sharpe", "lowest drawdown magnitude", "lowest annualized turnover", "ascending strategy ID"]},
+  "gates": {"minimum_cagr": 0.15, "maximum_drawdown_magnitude": 0.40, "minimum_sharpe": 0.90, "minimum_relative_drawdown_reduction": 0.30, "maximum_cagr_shortfall": 0.03, "stress_scenario": "D", "minimum_stress_cagr": 0.10, "mandatory": [2, 4, 5]}
+}
