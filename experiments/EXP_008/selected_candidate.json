@@ -1,0 +1,37 @@
+{
+  "selected_strategy": "C5_RELATIVE_MOMENTUM",
+  "window": "Validation",
+  "scenario": "B",
+  "order": [
+    "highest Sharpe",
+    "lowest drawdown magnitude",
+    "lowest annualized turnover",
+    "ascending strategy ID"
+  ],
+  "candidates": [
+    {
+      "strategy": "C3_BTC_TREND",
+      "sharpe": 1.1034270254410328,
+      "drawdown_magnitude": 0.4284986302789531,
+      "annualized_turnover": 5.247003383917831
+    },
+    {
+      "strategy": "C4_INDEPENDENT_TREND",
+      "sharpe": 0.8152141442946609,
+      "drawdown_magnitude": 0.4533108015439288,
+      "annualized_turnover": 4.398982531779144
+    },
+    {
+      "strategy": "C5_RELATIVE_MOMENTUM",
+      "sharpe": 1.7540491479397406,
+      "drawdown_magnitude": 0.3196671250538913,
+      "annualized_turnover": 11.622302770837326
+    },
+    {
+      "strategy": "C6_DUAL_MOMENTUM",
+      "sharpe": 0.8234074912017508,
+      "drawdown_magnitude": 0.47328382815584724,
+      "annualized_turnover": 17.865978780799683
+    }
+  ]
+}
