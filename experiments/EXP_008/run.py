@@ -181,7 +181,7 @@ def assemble_metrics(grid, selected, config):
     primary, annual = [], []
     initial = config["initial_capital_usd"]
     for (window, strategy, scenario), portfolio in grid.items():
-        start, cutoff = config["windows"][window]
+        _, cutoff = config["windows"][window]
         curve, orders, transitions = portfolio.curve, portfolio.orders, portfolio.transitions
         labels = {"window": window, "strategy": strategy, "scenario": scenario,
                   "validation_selected": strategy == selected, "cost_bps_per_side": config["cost_bps"][scenario],
@@ -203,3 +203,111 @@ def assemble_metrics(grid, selected, config):
         annual.extend(years)
     return (benchmark_comparisons(primary, ["window", "scenario"], config),
             benchmark_comparisons(annual, ["window", "scenario", "year"], config))
+
+
+def risk_changes(event, independent):
+    change = event["new_target"] - event["old_target"]
+    if independent:
+        return bool((change < 0).any()), bool((change > 0).any())
+    return change.sum() < 0, change.sum() > 0
+
+
+def exported_transitions(grid, config):
+    rows = []
+    for (window, strategy, scenario), portfolio in grid.items():
+        rule = config["strategies"][strategy]["rule"]
+        if rule.endswith("_passive"):
+            continue
+        for event in portfolio.transitions:
+            exit_risk, restore = risk_changes(event, rule == "independent")
+            def weights(values):
+                return json.dumps(dict(zip(config["universe"], map(float, values))), separators=(",", ":"))
+
+            rows.append({
+                "window": window, "strategy": strategy, "scenario": scenario,
+                "signal_bar_date": str(event["signal_bar_date"].date()),
+                "signal_close_utc": event["signal_close_utc"].strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "execution_utc": event["execution_utc"].strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "initial": event["initial"], "defensive_exit": bool(exit_risk and not event["initial"]),
+                "reentry": bool(restore and not event["initial"]),
+                "momentum_btc": event["momentum"][0], "momentum_eth": event["momentum"][1],
+                "sma_btc": event["sma"][0], "sma_eth": event["sma"][1],
+                "prior_open_weights": weights(event["old_weights"]),
+                "new_open_weights": weights(event["new_weights"]),
+                "prior_cash_weight": 1 - event["old_weights"].sum(),
+                "new_cash_weight": 1 - event["new_weights"].sum(),
+                "new_policy_targets": weights(event["new_target"]),
+                "traded_notional_usd": event["notional"], "transaction_costs_usd": event["fees"],
+                "equity_before_execution_usd": event["equity_before"],
+                "equity_after_execution_usd": event["equity_after"],
+            })
+    return pd.DataFrame(rows)
+
+
+def cash_rebound_proxy(active, benchmark, trough, end):
+    """Cash-weighted positive passive returns over subsequent observed open intervals."""
+    path = benchmark.loc[trough:end]
+    dates = path.index[1:]
+    opens = path.loc[dates, "open_before"].to_numpy()
+    next_marks = np.r_[opens[1:], path.equity.iloc[-1]] if len(opens) else np.array([])
+    positive = np.maximum(next_marks / opens - 1, 0)
+    cash = active.loc[dates, "open_cash_weight"].to_numpy()
+    return float(np.dot(cash, positive)), int((cash > 1e-12).sum())
+
+
+def market_episodes(grid, config):
+    rows = []
+    scenario, initial = config["primary_scenario"], config["initial_capital_usd"]
+    for strategy, spec in config["strategies"].items():
+        if spec["rule"].endswith("_passive"):
+            continue
+        reference = spec["benchmark"]
+        active = grid[(CONTINUOUS, strategy, scenario)]
+        benchmark = grid[(CONTINUOUS, reference, scenario)].curve
+        episodes = sorted(drawdown_episodes(benchmark.equity, initial),
+                          key=lambda item: item["drawdown"])[:3]
+        for rank, episode in enumerate(episodes, 1):
+            peak, trough, end = (episode[key] for key in ("peak", "trough", "observed_to"))
+            path = active.curve.loc[peak:end]
+            opening = initial if peak == benchmark.index[0] and benchmark.equity.iloc[0] < initial else path.equity.iloc[0]
+            active_loss = path.at[trough, "equity"] / opening - 1
+            active_rebound = path.equity.iloc[-1] / path.at[trough, "equity"] - 1
+            benchmark_rebound = benchmark.at[end, "equity"] / benchmark.at[trough, "equity"] - 1
+            after_trough = path.loc[trough:, "equity"]
+            recovered = after_trough[after_trough >= opening]
+            recovery = recovered.index[0] if len(recovered) else None
+            exits, entries = [], []
+            for event in active.transitions:
+                date = event["execution_utc"]
+                if event["initial"] or not (peak < date <= end):
+                    continue
+                exit_risk, restore = risk_changes(event, spec["rule"] == "independent")
+                if exit_risk:
+                    exits.append(date)
+                if restore:
+                    entries.append(date)
+            proxy, cash_days = cash_rebound_proxy(active.curve, benchmark, trough, end)
+            reentry = next((date for date in entries if exits and date > exits[0]), None)
+            rows.append({
+                "strategy": strategy, "benchmark": reference, "benchmark_episode_rank": rank,
+                "benchmark_peak": peak, "benchmark_trough": trough,
+                "benchmark_recovery": episode["recovery"], "observed_to": end,
+                "benchmark_recovery_censored": episode["censored"],
+                "benchmark_underwater_days": episode["days"], "benchmark_peak_to_trough": episode["drawdown"],
+                "strategy_peak_to_trough": active_loss, "loss_avoided": active_loss - episode["drawdown"],
+                "strategy_cash_at_peak": path.at[peak, "cash_weight"],
+                "strategy_cash_at_trough": path.at[trough, "cash_weight"],
+                "strategy_btc_at_peak": path.at[peak, "btc_weight"], "strategy_eth_at_peak": path.at[peak, "eth_weight"],
+                "strategy_btc_at_trough": path.at[trough, "btc_weight"], "strategy_eth_at_trough": path.at[trough, "eth_weight"],
+                "first_defensive_exit": exits[0] if exits else None, "first_reentry_after_exit": reentry,
+                "all_exit_dates": ",".join(str(date.date()) for date in exits),
+                "all_reentry_dates": ",".join(str(date.date()) for date in entries),
+                "strategy_return_peak_to_end": path.equity.iloc[-1] / opening - 1,
+                "strategy_rebound": active_rebound, "benchmark_rebound": benchmark_rebound,
+                "fraction_of_benchmark_rebound_captured": active_rebound / benchmark_rebound if benchmark_rebound > 0 else np.nan,
+                "strategy_recovery_to_episode_peak_equity": recovery,
+                "strategy_recovery_censored": recovery is None,
+                "strategy_recovery_duration_days": ((recovery if recovery is not None else end) - peak).days,
+                "rebound_days_with_cash": cash_days, "cash_weighted_positive_passive_rebound_proxy": proxy,
+            })
+    return pd.DataFrame(rows)
