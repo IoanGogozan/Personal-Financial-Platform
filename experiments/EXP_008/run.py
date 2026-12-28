@@ -93,7 +93,8 @@ def simulate(data, start, end, rule, bps, initial, signals):
         entry = i == first
         opening = opens[i]
         previous_values = units * opening
-        before = float(cash.sum() + previous_values.sum())
+        previous_cash = cash.sum()
+        before = float(previous_cash + previous_values.sum())
         if i in signals and (entry or not rule.endswith("_passive")):
             signal, trend, momentum, sma = signals[i]
             target = target_weights(rule, trend, momentum)
@@ -120,6 +121,7 @@ def simulate(data, start, end, rule, bps, initial, signals):
                     "execution_utc": date, "initial": entry, "momentum": momentum, "sma": sma,
                     "trend": trend, "old_target": previous_target, "new_target": target,
                     "old_weights": previous_values / before, "new_weights": current_values / after,
+                    "old_cash_weight": previous_cash / before, "new_cash_weight": cash.sum() / after,
                     "notional": notional, "fees": fees, "equity_before": before, "equity_after": after,
                 })
                 previous_target = target
@@ -234,8 +236,8 @@ def exported_transitions(grid, config):
                 "sma_btc": event["sma"][0], "sma_eth": event["sma"][1],
                 "prior_open_weights": weights(event["old_weights"]),
                 "new_open_weights": weights(event["new_weights"]),
-                "prior_cash_weight": 1 - event["old_weights"].sum(),
-                "new_cash_weight": 1 - event["new_weights"].sum(),
+                "prior_cash_weight": event["old_cash_weight"],
+                "new_cash_weight": event["new_cash_weight"],
                 "new_policy_targets": weights(event["new_target"]),
                 "traded_notional_usd": event["notional"], "transaction_costs_usd": event["fees"],
                 "equity_before_execution_usd": event["equity_before"],
