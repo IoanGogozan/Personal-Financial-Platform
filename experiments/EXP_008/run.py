@@ -341,3 +341,87 @@ def run_grid(data, persist_selection, config):
         if window != validation:
             grid.update(window_grid(data, window, signals, config))
     return grid, selection["selected_strategy"]
+
+
+def economic_gates(results, selected, config):
+    indexed = results.set_index(["window", "strategy", "scenario"])
+    limits, scenario = config["gates"], config["primary_scenario"]
+    benchmark = config["strategies"][selected]["benchmark"]
+    rows, verdicts = [], []
+    for window in ("Retrospective test", CONTINUOUS):
+        candidate = indexed.loc[(window, selected, scenario)]
+        passive = indexed.loc[(window, benchmark, scenario)]
+        stress = indexed.loc[(window, selected, limits["stress_scenario"]), "cagr"]
+        shortfall = Decimal(str(passive.cagr)) - Decimal(str(candidate.cagr))
+        rules = [
+            ("Net CAGR", candidate.cagr, ">=", limits["minimum_cagr"]),
+            ("Maximum drawdown magnitude", abs(candidate.maximum_drawdown), "<=", limits["maximum_drawdown_magnitude"]),
+            ("Annualized Sharpe", candidate.sharpe, ">=", limits["minimum_sharpe"]),
+            ("Relative drawdown reduction", candidate.relative_drawdown_reduction_vs_mapped, ">=",
+             limits["minimum_relative_drawdown_reduction"]),
+            ("CAGR shortfall versus mapped benchmark", shortfall, "<=", limits["maximum_cagr_shortfall"]),
+            ("Sharpe difference versus mapped benchmark", candidate.sharpe - passive.sharpe, ">", 0),
+            ("Scenario D net CAGR", stress, ">=", limits["minimum_stress_cagr"]),
+        ]
+        outcomes = []
+        for i, (label, value, operator, limit) in enumerate(rules, 1):
+            if not np.isfinite(float(value)):
+                status = "UNAVAILABLE"
+            else:
+                a, b = Decimal(str(value)), Decimal(str(limit))
+                status = "PASS" if {">=": a >= b, "<=": a <= b, ">": a > b}[operator] else "FAIL"
+            outcomes.append({"window": window, "strategy": selected, "benchmark": benchmark,
+                             "gate": i, "diagnostic": label, "observed": float(value),
+                             "operator": operator, "threshold": limit, "status": status,
+                             "mandatory": i in limits["mandatory"]})
+        passed = sum(row["status"] == "PASS" for row in outcomes)
+        required = all(row["status"] == "PASS" for row in outcomes if row["mandatory"])
+        if any(row["status"] == "UNAVAILABLE" for row in outcomes):
+            verdict = "INCONCLUSIVE"
+        elif passed >= 6 and required:
+            verdict = "PROMISING"
+        elif passed >= 4:
+            verdict = "MIXED"
+        else:
+            verdict = "NOT PROMISING"
+        rows.extend({**row, "gates_passed": passed, "verdict": verdict} for row in outcomes)
+        verdicts.append(verdict)
+    decision = ("STOP", "REVIEW", "ADVANCE")[verdicts.count("PROMISING")]
+    return pd.DataFrame({**row, "research_decision": decision} for row in rows)
+
+
+def run_experiment(data, persist_selection, config=CONFIG):
+    grid, selected = run_grid(data, persist_selection, config)
+    results, annual = assemble_metrics(grid, selected, config)
+    return {
+        "results.csv": results, "annual_results.csv": annual,
+        "strategy_transitions.csv": exported_transitions(grid, config),
+        "drawdown_episodes.csv": market_episodes(grid, config),
+        "economic_gates.csv": economic_gates(results, selected, config),
+    }, grid
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output_directory", type=Path)
+    args = parser.parse_args()
+    directory = args.output_directory
+    directory.mkdir(parents=True, exist_ok=True)
+
+    def persist(selection):
+        with (directory / "selected_candidate.json").open("x", encoding="utf-8", newline="\n") as file:
+            json.dump(selection, file, indent=2, allow_nan=False)
+            file.write("\n")
+
+    tables, grid = run_experiment(verified_data(CONFIG), persist)
+    write_results(tables, directory)
+    from experiments.EXP_008.charts import render_charts
+    render_charts(tables, grid, directory, CONFIG)
+    print(f"Primary simulations: {len(tables['results.csv'])}")
+    gates = tables["economic_gates.csv"]
+    print(gates[["window", "strategy", "gates_passed", "verdict", "research_decision"]]
+          .drop_duplicates().to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()
